@@ -31,13 +31,7 @@
  * SUCH DAMAGE.
  */
 
-//#if HAVE_NBTOOL_CONFIG_H
-//#include "nbtool_config.h"
-//#endif
-//
-//#include <sys/cdefs.h>
-//__RCSID("$NetBSD: nbperf-bdz.c,v 1.10 2021/01/07 16:03:08 joerg Exp $");
-
+#include "config.h"
 #include <err.h>
 #include <inttypes.h>
 #include <stdlib.h>
