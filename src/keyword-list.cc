@@ -30,8 +30,20 @@
 /* Constructor.  */
 template <class KT>
   Keyword_List<KT>::Keyword_List (KT *car)
-    : _cdr (NULL), _car (car)
+    : _car (car), _cdr (NULL)
   {
+  }
+
+/* Slow O(n) random access to an element of list. Only used for BPZ output.  */
+template <class KT>
+  KT *
+  Keyword_List<KT>::at (int index)
+  {
+    int i = 0;
+    for (Keyword_List<KT> *temp = this; temp; temp = temp->rest(), i++)
+      if (i == index)
+        return temp->first();
+    return NULL;
   }
 
 /* ---------------------- Keyword_List<KT> functions ----------------------- */

@@ -37,10 +37,12 @@ template <class KT>
     KT *                  first () const;
     /* Access to next element of list.  */
     Keyword_List<KT> *&   rest ();
+    /* Slow O(n) random access to an element of list. Only for BPZ output.  */
+    KT *                  at (int index);
 
   protected:
-    Keyword_List<KT> *    _cdr;
     KT * const            _car;
+    Keyword_List<KT> *    _cdr;
   };
 
 /* List node of a linear list of KeywordExt.  */
