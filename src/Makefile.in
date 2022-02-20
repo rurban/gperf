@@ -80,6 +80,7 @@ OBJECTS = \
   nbperf-bdz.$(OBJEXT) \
   graph2.$(OBJEXT) \
   graph3.$(OBJEXT) \
+  mi_vector_hash.$(OBJEXT) \
   main.$(OBJEXT)
 LIBS     = ../lib/libgp.a @GPERF_LIBM@
 CPPFLAGS = @CPPFLAGS@ \
@@ -120,7 +121,7 @@ version.$(OBJEXT): version.cc $(CONFIG_H) $(VERSION_H)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -c $(srcdir)/version.cc
 positions.$(OBJEXT): positions.cc $(CONFIG_H) $(POSITIONS_H)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -c $(srcdir)/positions.cc
-options.$(OBJEXT): options.cc $(CONFIG_H) $(OPTIONS_H) $(VERSION_H)
+options.$(OBJEXT): options.cc $(CONFIG_H) $(OPTIONS_H) $(VERSION_H) mi_vector_hash.h
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -c $(srcdir)/options.cc
 keyword.$(OBJEXT): keyword.cc $(CONFIG_H) $(KEYWORD_H) $(POSITIONS_H)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -c $(srcdir)/keyword.cc
@@ -148,6 +149,8 @@ nbperf-chm3.$(OBJEXT): nbperf-chm3.c nbperf-chm.c nbperf.h
 	$(CC) $(CFLAGS) $(CPPFLAGS) -c $(srcdir)/nbperf-chm3.c
 nbperf-bdz.$(OBJEXT): nbperf-bdz.c graph2.h nbperf.h
 	$(CC) $(CFLAGS) $(CPPFLAGS) -c $(srcdir)/nbperf-bdz.c
+mi_vector_hash.$(OBJEXT): mi_vector_hash.h mi_vector_hash.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) -c $(srcdir)/mi_vector_hash.c
 main.$(OBJEXT): main.cc $(CONFIG_H) $(OPTIONS_H) $(INPUT_H) $(SEARCH_H) $(OUTPUT_H)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -c $(srcdir)/main.cc
 output.icc: mi_vector_hash.c
@@ -191,6 +194,7 @@ SOURCE_FILES = \
   output.cc $(OUTPUT_H) \
   graph2.c graph3.c graph2.h \
   nbperf-chm.c nbperf-chm3.c nbperf-bdz.c nbperf.h \
+  mi_vector_hash.h mi_vector_hash.c \
   main.cc
 # List of distributed files imported from other packages.
 IMPORTED_FILES =
