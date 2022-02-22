@@ -36,6 +36,8 @@ main (int argc, char *argv[])
   char buf[2*MAX_LEN];
   int buflen;
 
+  (void) argv; /* unused */
+
   /* We need to read stdin in binary mode. */
   SET_BINARY (0);
 
