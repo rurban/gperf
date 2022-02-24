@@ -498,6 +498,9 @@ template <class KT>
                   if (is_declaration (line, line_end, lineno, "struct-type"))
                     option.set (TYPE);
                   else
+                  if (is_declaration (line, line_end, lineno, "omit-struct-type"))
+                    option.set (NOTYPE);
+                  else
 
                   if (is_declaration (line, line_end, lineno, "ignore-case"))
                     option.set (UPPERLOWER);
@@ -526,6 +529,10 @@ template <class KT>
                   if (is_define_declaration (line, line_end, lineno,
                                              "lookup-function-name", &arg))
                     option.set_function_name (strcmp(arg, "NONE") ? arg : NULL);
+                  else
+                  if (is_declaration (line, line_end, lineno,
+                                      "omit-lookup-function"))
+                    option.set_function_name (NULL);
                   else
 
                   if (is_define_declaration (line, line_end, lineno,
@@ -603,17 +610,11 @@ template <class KT>
                     }
                   else
 
-                  if (is_declaration (line, line_end, lineno, "omit-struct-type"))
-                    option.set (NOTYPE);
-                  else
-                  if (is_declaration (line, line_end, lineno, "omit-lookup-function"))
-                    option.set_function_name (NULL);
+                  if (is_declaration (line, line_end, lineno, "no-padding"))
+                    option.unset (PADDING);
                   else
                   if (is_declaration (line, line_end, lineno, "padding"))
                     option.set (PADDING);
-                  else
-                  if (is_declaration (line, line_end, lineno, "no-padding"))
-                    option.unset (PADDING);
                   else
 
                  if (is_declaration (line, line_end, lineno, "chm"))

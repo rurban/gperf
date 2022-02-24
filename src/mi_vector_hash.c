@@ -6,8 +6,6 @@
  */
 /* __RCSID("$NetBSD: mi_vector_hash.c,v 1.1 2013/12/11 01:24:08 joerg Exp $"); */
 
-#include "config.h"
-
 #ifdef HAVE_ENDIAN_H
 #include <endian.h>
 #endif

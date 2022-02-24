@@ -31,7 +31,6 @@
 #include <limits.h> /* defines INT_MIN, INT_MAX, UINT_MAX, CHAR_BIT */
 #include "gl_map.hh"
 #include "gl_hash_map.h"
-#include "err.h"
 #include "options.h"
 #include "arraylist.h"
 #include "hash-table.h"

@@ -150,8 +150,11 @@ nbperf-chm3.$(OBJEXT): nbperf-chm3.cc nbperf-chm.cc $(NBPERF_H)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -c $(srcdir)/nbperf-chm3.cc
 nbperf-bdz.$(OBJEXT): nbperf-bdz.cc graph2.h $(NBPERF_H)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -c $(srcdir)/nbperf-bdz.cc
+# mi_vector_hash.c is embedded verbatim into the generated code (output.ic), so
+# it must not include config.h; compile it without the gnulib override headers,
+# which insist on config.h, and without config.h defines, like the user's code.
 mi_vector_hash.$(OBJEXT): mi_vector_hash.h mi_vector_hash.c
-	$(CC) $(CFLAGS) $(CPPFLAGS) -c $(srcdir)/mi_vector_hash.c
+	$(CC) $(CFLAGS) @CPPFLAGS@ -c $(srcdir)/mi_vector_hash.c
 main.$(OBJEXT): main.cc $(CONFIG_H) $(OPTIONS_H) $(INPUT_H) $(SEARCH_H) $(OUTPUT_H)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -c $(srcdir)/main.cc
 output.ic: mi_vector_hash.c
