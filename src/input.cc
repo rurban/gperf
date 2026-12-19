@@ -611,6 +611,18 @@ template <class KT>
                     option.set (INTKEYS);
                   else
 
+                  if (is_declaration (line, line_end, lineno, "chm"))
+                    option.set (CHM_ALGO);
+                  else
+
+                  if (is_declaration (line, line_end, lineno, "chm3"))
+                    option.set (CHM3_ALGO);
+                  else
+
+                  if (is_declaration (line, line_end, lineno, "bdz"))
+                    option.set (BDZ_ALGO);
+                  else
+
                     {
                       fprintf (stderr, "%s:%u: unrecognized %% directive\n",
                                pretty_input_file_name (), lineno);
@@ -757,6 +769,39 @@ template <class KT>
       if (struct_decl_linenos)
         delete[] struct_decl_linenos;
     }
+
+    /* Check incompatible options and declarations.  */
+    if (option.is_mph_algo ())
+      {
+        if (option[UPPERLOWER])
+          {
+            fprintf (stderr, "%s illegal with MPH algos.\n", "ignore-case");
+            option.short_usage (stderr);
+            exit (1);
+          }
+        if (option[SEVENBIT])
+          {
+            fprintf (stderr, "%s illegal with MPH algos.\n", "seven-bit");
+            option.short_usage (stderr);
+            exit (1);
+          }
+        /* Distinct keywords never get the same hash value, so there is
+           nothing to handle for --duplicates.  */
+        if (option[DUP])
+          option.unset (DUP);
+        if (option[KRC])
+          {
+            fprintf (stderr, "%s illegal with MPH algos.\n", "-L KR-C");
+            exit (1);
+          }
+        if (option[NOLENGTH])
+          fprintf (stderr, "%s is ignored with MPH algos.\n", "no-strlen");
+        if (option.get_initial_asso_value ())
+          fprintf (stderr, "%s is ignored with MPH algos.\n", "initial-asso");
+        if (option.get_asso_iterations ())
+          fprintf (stderr, "%s is ignored with MPH algos.\n",
+                   "multiple-iterations");
+      }
 
     /* Parse the keywords section.  */
     {

@@ -112,7 +112,8 @@ main (int argc, char *argv[])
                           searcher._asso_values,
                           searcher._intkey_min,
                           searcher._intkey_div,
-                          searcher._intkey_mod);
+                          searcher._intkey_mod,
+                          searcher._hash_body);
         outputter.output ();
 
         /* Check for write error on stdout.  */

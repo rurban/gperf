@@ -129,7 +129,7 @@ Options::long_usage (FILE * stream)
            "  -L, --language=LANGUAGE-NAME\n"
            "                         Generates code in the specified language. Languages\n"
            "                         handled are currently C++, ANSI-C, C, and KR-C. The\n"
-           "                         default is ANSI-C.\n");
+           "                         default is ANSI-C. KR-C is incompatible with the MPH hashes.\n");
   fprintf (stream, "\n");
   fprintf (stream,
            "Details in the output code:\n");
@@ -197,6 +197,14 @@ Options::long_usage (FILE * stream)
            "                         Specify name of length table array. Default name is\n"
            "                         'lengthtable'.\n");
   fprintf (stream,
+           "  -T, --omit-struct-type\n"
+           "                         Prevents the transfer of the type declaration to the\n"
+           "                         output file. Use this option if the type is already\n"
+           "                         defined elsewhere.\n");
+  fprintf (stream, "\n");
+  fprintf (stream,
+           "Algorithms employed by gperf:\n");
+  fprintf (stream,
            "  -S, --switch=COUNT     Causes the generated C code to use a switch\n"
            "                         statement scheme, rather than an array lookup table.\n"
            "                         This can lead to a reduction in both time and space\n"
@@ -208,13 +216,20 @@ Options::long_usage (FILE * stream)
            "                         large, say 1000000, the generated C code does a\n"
            "                         binary search.\n");
   fprintf (stream,
-           "  -T, --omit-struct-type\n"
-           "                         Prevents the transfer of the type declaration to the\n"
-           "                         output file. Use this option if the type is already\n"
-           "                         defined elsewhere.\n");
-  fprintf (stream, "\n");
+           "  --chm                  Use the CHM algorithm, which creates order preserving,\n"
+           "                         optimal minimal perfect hashes (MPH)\n"
+           "                         and can efficiently deal with huge input.\n");
   fprintf (stream,
-           "Algorithm employed by gperf:\n");
+           "  --chm3                 Use the CHM algorithm with 3 table lookups instead of 2,\n"
+           "                         but with a much smaller code size. (MPH)\n");
+  fprintf (stream,
+           "  --bdz                  Use the BDZ algorithm, which creates non-order preserving,\n"
+           "                         optimal minimal perfect hashes (MPH)\n"
+           "                         and can efficiently deal with huge input, with best-known\n"
+           "                         code sizes.\n");
+  fprintf (stream,
+           "      --allow-hash-fudging\n"
+           "                         Fudge the hashes a bit if needed for chm, chm3 and bdz.\n\n");
   fprintf (stream,
            "  -k, --key-positions=KEYS\n"
            "                         Select the key positions used in the hash function.\n"
@@ -527,6 +542,7 @@ Options::~Options ()
                "\nGLOBAL is......: %s"
                "\nNULLSTRINGS is.: %s"
                "\nSHAREDLIB is...: %s"
+               "\nALGORITHM is...: %s"
                "\nSWITCH is......: %s"
                "\nNOTYPE is......: %s"
                "\nDUP is.........: %s"
@@ -561,6 +577,10 @@ Options::~Options ()
                _option_word & GLOBAL ? "enabled" : "disabled",
                _option_word & NULLSTRINGS ? "enabled" : "disabled",
                _option_word & SHAREDLIB ? "enabled" : "disabled",
+               _option_word & SWITCH ? "switch" :
+                 _option_word & CHM_ALGO ? "chm" :
+                 _option_word & CHM3_ALGO ? "chm3" :
+                 _option_word & BDZ_ALGO ? "bdz" : "gperf",
                _option_word & SWITCH ? "enabled" : "disabled",
                _option_word & NOTYPE ? "enabled" : "disabled",
                _option_word & DUP ? "enabled" : "disabled",
@@ -589,7 +609,6 @@ Options::~Options ()
       fprintf (stderr, "finished dumping Options\n");
     }
 }
-
 
 /* Sets the output language, if not already set.  */
 void
@@ -715,6 +734,12 @@ Options::set_delimiters (const char *delimiters)
     _delimiters = delimiters;
 }
 
+/* mph specific methods */
+bool
+Options::is_mph_algo () const
+{
+  return _option_word & (CHM_ALGO|CHM3_ALGO|BDZ_ALGO);
+}
 
 /* Parses the command line Options and sets appropriate flags in option_word.  */
 
@@ -722,7 +747,7 @@ static const struct option long_options[] =
 {
   { "output-file", required_argument, NULL, CHAR_MAX + 1 },
   { "ignore-case", no_argument, NULL, CHAR_MAX + 2 },
-  { "intkeys", no_argument, NULL, CHAR_MAX + 6 },
+  { "intkeys", no_argument, NULL, CHAR_MAX + 10 },
   { "delimiters", required_argument, NULL, 'e' },
   { "struct-type", no_argument, NULL, 't' },
   { "language", required_argument, NULL, 'L' },
@@ -760,6 +785,10 @@ static const struct option long_options[] =
   { "null-strings", no_argument, NULL, CHAR_MAX + 3 },
   { "random", no_argument, NULL, 'r' },
   { "size-multiple", required_argument, NULL, 's' },
+  { "chm", no_argument, NULL, CHAR_MAX + 6 },
+  { "chm3", no_argument, NULL, CHAR_MAX + 7 },
+  { "bdz", no_argument, NULL, CHAR_MAX + 8 },
+  { "allow-hash-fudging", no_argument, NULL, CHAR_MAX + 9 },
   { "help", no_argument, NULL, 'h' },
   { "version", no_argument, NULL, 'v' },
   { "debug", no_argument, NULL, 'd' },
@@ -817,8 +846,6 @@ Options::parse_options (int argc, char *argv[])
             _option_word |= ENUM;
             break;
           }
-        case 'f':               /* Generate the hash table "fast".  */
-          break;                /* Not needed any more.  */
         case 'F':
           {
             _initializer_suffix = /*getopt*/optarg;
@@ -986,6 +1013,8 @@ Options::parse_options (int argc, char *argv[])
               fprintf (stderr, "warning, -r option supersedes -i, disabling -i option and continuing\n");
             break;
           }
+        case 'f':               /* Generate the hash table "fast".  */
+          break;                /* Not needed any more.  */
         case 's':               /* Range of associated values, determines size of final table.  */
           {
             float numerator;
@@ -1058,8 +1087,8 @@ This is free software: you are free to change and redistribute it.\n\
 There is NO WARRANTY, to the extent permitted by law.\n\
 ",
                    "2025");
-          fprintf (stdout, "Written by %s and %s.\n",
-                   "Douglas C. Schmidt", "Bruno Haible");
+          fprintf (stdout, "Written by %s, %s and %s.\n",
+                   "Douglas C. Schmidt", "Bruno Haible", "Reini Urban");
           exit (0);
         case 'W':               /* Sets the name for the hash table array.  */
           {
@@ -1101,7 +1130,66 @@ There is NO WARRANTY, to the extent permitted by law.\n\
             _constants_prefix = /*getopt*/optarg;
             break;
           }
-        case CHAR_MAX + 6:      /* Integer keys.  */
+        case CHAR_MAX + 6:      /* Sets CHM_ALGO.  */
+          {
+            if (_option_word & (SWITCH|CHM3_ALGO|BDZ_ALGO))
+              {
+                fprintf (stderr, "Invalid --%s, another algorithm already selected.\n", "chm");
+                short_usage (stderr);
+                exit (1);
+              }
+            if (_option_word & KRC)
+              {
+                fprintf (stderr, "--%s may not be used with -L KR-C.\n", "chm");
+                exit (1);
+              }
+            _option_word |= CHM_ALGO;
+            if (_size_multiple <= 1.0f)
+              _size_multiple = 2.0f;
+            break;
+          }
+        case CHAR_MAX + 7:      /* Sets CHM3_ALGO.  */
+          {
+            if (_option_word & (SWITCH|CHM_ALGO|BDZ_ALGO))
+              {
+                fprintf (stderr, "Invalid --%s, another algorithm already selected.\n", "chm3");
+                short_usage (stderr);
+                exit (1);
+              }
+            if (_option_word & KRC)
+              {
+                fprintf (stderr, "--%s may not be used with -L KR-C.\n", "chm3");
+                exit (1);
+              }
+            _option_word |= CHM3_ALGO;
+            if (_size_multiple <= 1.0f)
+              _size_multiple = 1.24f;
+            break;
+          }
+        case CHAR_MAX + 8:      /* Sets BDZ_ALGO.  */
+          {
+            if (_option_word & (SWITCH|CHM_ALGO|CHM3_ALGO))
+              {
+                fprintf (stderr, "Invalid --%s, another algorithm already selected.\n", "bdz");
+                short_usage (stderr);
+                exit (1);
+              }
+            if (_option_word & KRC)
+              {
+                fprintf (stderr, "--%s may not be used with -L KR-C.\n", "bdz");
+                exit (1);
+              }
+            _option_word |= BDZ_ALGO;
+            if (_size_multiple <= 1.0f)
+              _size_multiple = 1.24f;
+            break;
+          }
+        case CHAR_MAX + 9:      /* Allow hash fudging for the MPH algorithms.  */
+          {
+            _option_word |= FUDGING;
+            break;
+          }
+        case CHAR_MAX + 10:     /* Integer keys.  */
           {
             _option_word |= INTKEYS;
             break;

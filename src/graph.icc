@@ -1,0 +1,271 @@
+/*      $NetBSD: graph2.c,v 1.5 2021/01/07 16:03:08 joerg Exp $ */
+/* Inline Class for graph2.cc or graph3.cc -*- C++ -*-
+ *
+ * Copyright (c) 2009 The NetBSD Foundation, Inc.
+ * Copyright (C) 2022 Free Software Foundation, Inc.
+ * All rights reserved.
+ *
+ * This code is derived from software contributed to The NetBSD Foundation
+ * by Joerg Sonnenberger.
+ *
+ * Converted to C++ for GNU gperf, with hash functions after the
+ * PostgreSQL PerfectHash.pm perl module.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in
+ *    the documentation and/or other materials provided with the
+ *    distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ * ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+ * FOR A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE
+ * COPYRIGHT HOLDERS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+ * INCIDENTAL, SPECIAL, EXEMPLARY OR CONSEQUENTIAL DAMAGES (INCLUDING,
+ * BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+ * LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED
+ * AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+ * OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+ * OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ */
+
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Some primes, roughly doubling, for the multiplicative hash functions.  */
+static const uint32_t mph_primes[] =
+  {
+    7, 13, 17, 31, 61, 127, 251, 257, 509, 1021, 2029, 4093, 8191, 16381,
+    32749, 65521, 65537, 131071, 262139, 524287
+  };
+
+static const Search *sorted_search;
+
+/* Orders the key indices by key length and contents, for qsort.  */
+static int
+key_compare (const void *p, const void *q)
+{
+  const Search *s = sorted_search;
+  uint32_t a = *(const uint32_t *) p;
+  uint32_t b = *(const uint32_t *) q;
+
+  if (s->_keylens[a] != s->_keylens[b])
+    return s->_keylens[a] < s->_keylens[b] ? -1 : 1;
+  return memcmp (s->_keys[a], s->_keys[b], s->_keylens[a]);
+}
+
+/* Returns -1 and sets _has_duplicates if two keys are equal.  */
+int
+SIZED (Graph)::check_duplicates ()
+{
+  uint32_t *key_index = new uint32_t[e];
+
+  for (uint32_t i = 0; i < e; ++i)
+    key_index[i] = i;
+
+  sorted_search = search;
+  qsort (key_index, e, sizeof (uint32_t), key_compare);
+  for (uint32_t i = 1; i < e; ++i)
+    {
+      uint32_t a = key_index[i - 1];
+      uint32_t b = key_index[i];
+      if (search->_keylens[a] == search->_keylens[b]
+          && memcmp (search->_keys[a], search->_keys[b],
+                     search->_keylens[a]) == 0)
+        {
+          fprintf (stderr, "gperf: duplicate key \"%.*s\"\n",
+                   (int) search->_keylens[a], search->_keys[a]);
+          search->_has_duplicates = 1;
+          delete[] key_index;
+          return -1;
+        }
+    }
+  delete[] key_index;
+  return 0;
+}
+
+int
+SIZED (Graph)::hash (Search *searcher)
+{
+  const size_t nprimes = sizeof (mph_primes) / sizeof (mph_primes[0]);
+  uint32_t i, j;
+
+#if GRAPH_SIZE == 2
+  if (option[FUDGING] && (v & 1) != 1)
+    {
+      fprintf (stderr, "gperf: vertex count must have lowest bit set\n");
+      exit (1);
+    }
+#else
+  if (option[FUDGING] && (v & 3) != 3)
+    {
+      fprintf (stderr, "gperf: vertex count must have lowest 2 bits set\n");
+      exit (1);
+    }
+#endif
+
+  search = searcher;
+  if (search->_check_duplicates)
+    {
+      search->_check_duplicates = 0;
+      if (check_duplicates ())
+        return -1;
+    }
+
+  /* Choose new, pairwise different multipliers and random seeds.  */
+  for (j = 0; j < GRAPH_SIZE; ++j)
+    {
+      bool unique;
+      do
+        {
+          mult[j] = mph_primes[(uint32_t) rand () % nprimes];
+          unique = true;
+          for (i = 0; i < j; ++i)
+            if (mult[i] == mult[j])
+              unique = false;
+        }
+      while (!unique);
+      seed[j] = ((uint32_t) rand () << 16) ^ (uint32_t) rand ();
+    }
+
+  hash_fudge = 0;
+  memset (verts, 0, v * sizeof (Vertex));
+
+  for (i = 0; i < e; ++i)
+    {
+      SIZED (Edge) *edge = &edges[i];
+      for (j = 0; j < GRAPH_SIZE; ++j)
+        edge->vertices[j] =
+          search->compute_hash (search->_keys[i], search->_keylens[i],
+                                mult[j], seed[j]) % modulus ();
+      /* An edge must connect different vertices.  */
+      if (edge->vertices[0] == edge->vertices[1])
+        {
+          if (!option[FUDGING])
+            return -1;
+          edge->vertices[1] ^= 1;
+          hash_fudge |= 1;
+        }
+#if GRAPH_SIZE >= 3
+      if (edge->vertices[0] == edge->vertices[2]
+          || edge->vertices[1] == edge->vertices[2])
+        {
+          if (!option[FUDGING])
+            return -1;
+          hash_fudge |= 2;
+          edge->vertices[2] ^= 1;
+          edge->vertices[2] ^= 2 * (edge->vertices[0] == edge->vertices[2]
+                                    || edge->vertices[1] == edge->vertices[2]);
+        }
+#endif
+    }
+
+  for (i = 0; i < e; ++i)
+    add_edge (i);
+
+  return 0;
+}
+
+/* The generated code must compute exactly the same values as
+   Search::compute_hash.  */
+void
+SIZED (Graph)::print_hash_values (Search *searcher) const
+{
+  uint32_t j;
+
+  searcher->add_hash_body ("  const unsigned char *k = (const unsigned char *) str;\n");
+  searcher->add_hash_body ("  const unsigned char *end = k + len;\n");
+  searcher->add_hash_body ("  uint32_t h[%d] = {", GRAPH_SIZE);
+  for (j = 0; j < GRAPH_SIZE; ++j)
+    searcher->add_hash_body ("%sUINT32_C(0x%08" PRIx32 ")",
+                             j ? ", " : " ", seed[j]);
+  searcher->add_hash_body (" };\n\n");
+  searcher->add_hash_body ("  for (; k < end; k++)\n    {\n");
+  for (j = 0; j < GRAPH_SIZE; ++j)
+    searcher->add_hash_body ("      h[%u] = h[%u] * %" PRIu32 " + *k;\n",
+                             j, j, mult[j]);
+  searcher->add_hash_body ("    }\n");
+  for (j = 0; j < GRAPH_SIZE; ++j)
+    searcher->add_hash_body ("  h[%u] = h[%u] %% %" PRIu32 ";\n",
+                             j, j, modulus ());
+  if (hash_fudge & 1)
+    searcher->add_hash_body ("  h[1] ^= (h[0] == h[1]);\n");
+#if GRAPH_SIZE >= 3
+  if (hash_fudge & 2)
+    {
+      searcher->add_hash_body ("  h[2] ^= (h[0] == h[2] || h[1] == h[2]);\n");
+      searcher->add_hash_body ("  h[2] ^= 2 * (h[0] == h[2] || h[1] == h[2]);\n");
+    }
+#endif
+}
+
+int
+SIZED (Graph)::output_order ()
+{
+  uint32_t i, j;
+
+  output_index = e;
+
+  for (i = 0; i < v; ++i)
+    remove_vertex (i);
+
+  for (i = e; output_index > 0 && i > output_index; )
+    {
+      const SIZED (Edge) *e2 = &edges[output_ordered[--i]];
+      for (j = 0; j < GRAPH_SIZE; ++j)
+        remove_vertex (e2->vertices[j]);
+    }
+
+  if (output_index != 0)
+    return -1;
+
+  return 0;
+}
+
+void
+SIZED (Graph)::add_edge (uint32_t edge)
+{
+  const SIZED (Edge) *ed = &edges[edge];
+
+  for (uint32_t j = 0; j < GRAPH_SIZE; ++j)
+    {
+      Vertex *vx = &verts[ed->vertices[j]];
+      vx->edges ^= edge;
+      ++vx->degree;
+    }
+}
+
+void
+SIZED (Graph)::remove_edge (uint32_t edge)
+{
+  const SIZED (Edge) *ed = &edges[edge];
+
+  for (uint32_t j = 0; j < GRAPH_SIZE; ++j)
+    {
+      Vertex *vx = &verts[ed->vertices[j]];
+      vx->edges ^= edge;
+      --vx->degree;
+    }
+}
+
+void
+SIZED (Graph)::remove_vertex (uint32_t vertex)
+{
+  Vertex *vx = &verts[vertex];
+
+  if (vx->degree == 1)
+    {
+      uint32_t edge = vx->edges;
+      output_ordered[--output_index] = edge;
+      remove_edge (edge);
+    }
+}

@@ -57,7 +57,8 @@ public:
                                 const int *asso_values,
                                 unsigned long intkey_min,
                                 unsigned long intkey_div,
-                                unsigned long intkey_mod);
+                                unsigned long intkey_mod,
+                                const char *hash_body);
 
   /* Generates the hash function and the key word recognizer function.  */
   void                  output ();
@@ -119,6 +120,9 @@ private:
 
   /* Linked list of keywords.  */
   KeywordExt_List *     _head;
+
+  /* The body of the MPH hash function, a NUL terminated string.  */
+  const char *          _hash_body;
 
   /* Declaration of struct type for a keyword and its attributes.  */
   const char * const    _struct_decl;

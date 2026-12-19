@@ -24,6 +24,9 @@
 #ifndef search_h
 #define search_h 1
 
+#include <cstdint>
+#include <stddef.h>
+
 #include "keyword-list.h"
 #include "positions.h"
 #include "bool-array.h"
@@ -36,6 +39,13 @@ public:
                         Search (KeywordExt_List *list);
                         ~Search ();
   void                  optimize ();
+  /* The MPH generators.  Return 0 on success, -1 to retry.  */
+  int                   compute_chm ();
+  int                   compute_chm3 ();
+  int                   compute_bdz ();
+  /* Collects C code for the MPH hash function.  */
+  void                  add_hash_body (const char* fmt, ...);
+
 private:
   /* Finds the hash function for integer keys.  */
   void                  optimize_intkeys ();
@@ -103,8 +113,18 @@ private:
 
 public:
 
+  /* For MPH.  */
+  void                  seed_hash ();
+  uint32_t              compute_hash (char const* key, uint32_t len,
+                                      uint32_t mult, uint32_t seed) const;
+
   /* Linked list of keywords.  */
   KeywordExt_List *     _head;
+  /* For MPH: the keywords and their lengths, in list order.  */
+  const char **         _keys;
+  uint32_t *            _keylens;
+  /* For BDZ: the hash value of each keyword, in list order.  */
+  uint32_t *            _bdz_ordering;
 
   /* Total number of keywords, counting duplicates.  */
   int                   _total_keys;
@@ -151,6 +171,15 @@ public:
   unsigned long         _intkey_min;
   unsigned long         _intkey_div;
   unsigned long         _intkey_mod;
+
+  /* For MPH: whether to check for duplicate keys, and whether there are.  */
+  int                   _check_duplicates;
+  int                   _has_duplicates;
+
+  /* The body of the MPH hash function, a NUL terminated string.  */
+  char *                _hash_body;
+  size_t                _hash_body_length;
+  size_t                _hash_body_allocated;
 
 private:
 

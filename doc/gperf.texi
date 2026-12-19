@@ -207,6 +207,12 @@ that greatly helped improve the quality and functionality of @code{gperf}.
 Bruno Haible enhanced and optimized the search algorithm.  He also rewrote
 the input routines and the output routines for better reliability, and
 added a testsuite.
+
+@item
+Reini Urban added the MPH algorithms, loosely based on NetBSD nbperf C
+code by Jörg Sonnenberger and the PostgreSQL PerfectHash.pm perl
+module.
+
 @end itemize
 
 @node Motivation
@@ -260,8 +266,11 @@ often locate a table entry in constant time, but typically impose
 additional memory overhead and exhibit poor worst case performance.
 
 @cindex Minimal perfect hash functions
-@emph{Minimal perfect hash functions} provide an optimal solution for a
-particular class of static search sets.  A minimal perfect hash
+@cindex MPH
+@emph{Minimal perfect hash functions} provide an optimal solution for
+a particular class of static search sets. gperf produces minimal
+perfect hash functions (@emph{MPH}'s) only with the options
+@samp{--chm}, @samp{--chm3} or @samp{--bdz}.  A minimal perfect hash
 function is defined by two properties:
 
 @itemize @bullet
@@ -274,6 +283,10 @@ The actual memory allocated to store the keywords is precisely large
 enough for the keyword set, and @emph{no larger}.  This is the
 ``minimal'' property.
 @end itemize
+
+The MPH hash functions compute 2 or 3 multiply-and-add hashes over all
+bytes of the key and look the results up in a table.  The generated code
+includes @code{<stdint.h>}, i.e.@: it needs a C99 or C++11 compiler.
 
 For most applications it is far easier to generate @emph{perfect} hash
 functions than @emph{minimal perfect} hash functions.  Moreover,
@@ -673,6 +686,23 @@ value of 2 generates 2 tables with 1/2 the elements in each
 @code{switch}, etc.  This is useful since many C compilers cannot
 correctly generate code for large @code{switch} statements.  This option
 was inspired in part by Keith Bostic's original C program.
+
+@item %chm
+@cindex @samp{%chm}
+Uses the CHM algorithm to create order-preserving optimal minimal
+perfect hashes, which can efficiently deal with huge input, using 2
+nested table lookups.
+
+@item %chm3
+@cindex @samp{%chm3}
+Use the CHM variant which uses 3 table lookups with much smaller tables, thus
+trades size over speed.
+
+@item %bdz
+@cindex @samp{%bdz}
+Uses the BDZ algorithm to create slower non-order preserving,
+optimal minimal perfect hashes, which can efficiently deal with huge
+input, with best-known code sizes.
 
 @item %omit-struct-type
 @cindex @samp{%omit-struct-type}
@@ -1096,7 +1126,8 @@ option's argument.  Languages handled are currently:
 @item KR-C
 Old-style K&R C.  This language is understood by old-style C compilers and
 ANSI C compilers, but ANSI C compilers may flag warnings (or even errors)
-because of lacking @samp{const}.
+because of lacking @samp{const}. The 3 MPH algorithms are incompatible with
+@samp{KR-C}.
 
 @item C
 Common C.  This language is understood by ANSI C compilers, and also by
@@ -1297,6 +1328,69 @@ This option is supported for compatibility with previous releases of
 @section Options for changing the Algorithms employed by @code{gperf}
 
 @table @samp
+@item --chm
+@cindex CHM
+Create order-preserving optimal minimal perfect hashes, which can
+efficiently deal with huge input, using 2 nested table lookups.
+
+@itemize @bullet
+@item
+Construct minimal MPHFs in linear time.
+@item
+It is based on acyclic random graphs
+@item
+The resulting MPHFs are order preserving.
+@item
+The resulting MPHFs are stored in 4cn bytes, where c is greater than 2.
+@end itemize
+
+The only other valid algorithm options are @samp{--random},
+@samp{--allow-hash-fudging}, and the @samp{--size-multiple FACTOR}.
+See @url{http://cmph.sourceforge.net/papers/chm92.pdf}
+
+@item --chm3
+@cindex CHM3
+A chm variant which uses 3 table lookups with much smaller tables,
+thus trades size over speed.  The only other valid algorithm options
+are @samp{--random}, @samp{--allow-hash-fudging}, and the
+@samp{--size-multiple FACTOR}.
+
+@item --bdz
+@cindex BDZ
+Create slower, non-order preserving, optimal minimal perfect hashes, which
+can efficiently deal with huge input, with best-known code sizes.
+
+@itemize @bullet
+@item
+It is very simple and efficient. Creation outperforms all others.
+@item
+It constructs both PHFs and MPHFs in linear time.
+@item
+The maximum load factor one can achieve for a PHF is 1/1.23.
+@item
+It is based on acyclic random 3-graphs. A 3-graph is a generalization of a
+graph where each edge connects 3 vertices instead of only 2.
+@item
+The resulting MPHFs are not order preserving.
+@item
+The resulting MPHFs can be stored in only (2 + x)cn bits, where c
+should be larger than or equal to 1.23 and x is a constant larger
+than 0 (actually, x = 1/b and b is a parameter that should be larger
+than 2). For c = 1.23 and b = 8, the resulting functions are stored
+in approximately 2.6 bits per key.
+@item
+For its maximum load factor (81 %), the resulting PHFs are stored in
+approximately 1.95 bits per key.
+@end itemize
+
+The only other valid algorithm options are @samp{--random},
+@samp{--allow-hash-fudging}, and the @samp{--size-multiple FACTOR}.
+See @url{http://cmph.sourceforge.net/bdz.html}
+
+@item --allow-hash-fudging
+With chm, chm3 and bdz allow for slightly slower hashes to find
+better solutions faster.
+
 @item -k @var{selected-byte-positions}
 @itemx --key-positions=@var{selected-byte-positions}
 Allows selection of the byte positions used in the keywords'
@@ -1320,6 +1414,7 @@ referenced in the hash function.
 This option is not normally needed since version 2.8 of @code{gperf};
 the default byte positions are computed depending on the keyword set,
 through a search that minimizes the number of byte positions.
+The MPH algorithms ignore this option, they hash all bytes.
 
 @item -D
 @itemx --duplicates
@@ -1336,6 +1431,9 @@ disambiguate the keywords by modifying the generated C code.  However,
 Using this option usually means that the generated hash function is no
 longer perfect.  On the other hand, it permits @code{gperf} to work on
 keyword sets that it otherwise could not handle.
+The MPH algorithms ignore this option: they map distinct keywords to
+distinct hash values in any case.  Keywords with the same name are
+still rejected.
 
 @item -m @var{iterations}
 @itemx --multiple-iterations=@var{iterations}
@@ -1393,11 +1491,12 @@ associated value influences the static array table size, and a larger
 table should decrease the time required for an unsuccessful search, at
 the expense of extra table space.
 
-The default value is 1, thus the default maximum associated value is about
-the same size as the number of keywords.  (For efficiency, the maximum
-associated value is always rounded up to a power of 2.)  The actual
-table size may vary somewhat, since this technique is essentially a
-heuristic.
+The default value for the non-MPH algorithms is 1, thus the default
+maximum associated value is about the same size as the number of
+keywords.  (For efficiency, the maximum associated value is always
+rounded up to a power of 2.)  The actual table size may vary somewhat,
+since this technique is essentially a heuristic.  The default for chm
+is 2, for chm3 and bdz 1.24.
 @end table
 
 @node Verbosity
@@ -1426,16 +1525,24 @@ option is enabled.
 @node Bugs
 @chapter Known Bugs and Limitations with @code{gperf}
 
-The following are some limitations with the current release of
-@code{gperf}:
+The following are some limitations with the default gperf algorithm:
 
 @itemize @bullet
 @item
-The @code{gperf} utility is tuned to execute quickly, and works quickly
-for small to medium size data sets (around 1000 keywords).  It is
-extremely useful for maintaining perfect hash functions for compiler
-keyword sets.  Since version 3.0, @code{gperf} also works
-efficiently on much larger keyword sets (over 15,000 keywords).
+The default @code{gperf} algorithm is tuned to execute quickly, and
+works quickly for small to medium size data sets (around 1000
+keywords).  It is extremely useful for maintaining perfect hash
+functions for compiler keyword sets.  Several recent enhancements now
+enable @code{gperf} to work efficiently on much larger keyword sets
+(over 15,000 keywords).  When processing large keyword sets it helps
+greatly to have over 8 megs of RAM.
+
+If you need more than 15.000 keywords use the @samp{--chm},
+@samp{--chm3} or @samp{--bdz} algorithm.  If you need order-preserving
+minimal perfect hashes use @samp{--chm} or @samp{--chm3}.
+
+The maximum number of keywords is 4294967295, even with the new MPH
+algorithms. The graph computation is 32bit only.
 
 @item 
 The size of the generate static keyword array can get @emph{extremely}
@@ -1449,11 +1556,15 @@ large switch statements it is important to qualify the @var{-S} option
 with an appropriate numerical argument that controls the number of
 switch statements generated.
 
+With more than 15.000 keywords, use one of the minimal perfect hash
+algorithms @samp{--chm}, @samp{--chm3} or @samp{--bdz} instead.  They
+create the hash function in linear time.
+
 @item 
-The maximum number of selected byte positions has an
-arbitrary limit of 255.  This restriction should be removed, and if
-anyone considers this a problem write me and let me know so I can remove
-the constraint.
+The maximum number of selected byte positions has an arbitrary limit
+of 255.  This restriction should be removed, and if anyone considers
+this a problem write me and let me know so I can remove the
+constraint.
 @end itemize
 
 @node Projects
@@ -1465,20 +1576,9 @@ module is essential independent from other program modules.  Additional
 worthwhile improvements include:
 
 @itemize @bullet
-@item 
-Another useful extension involves modifying the program to generate
-``minimal'' perfect hash functions (under certain circumstances, the
-current version can be rather extravagant in the generated table size).
-This is mostly of theoretical interest, since a sparse table
-often produces faster lookups, and use of the @samp{-S} @code{switch}
-option can minimize the data size, at the expense of slightly longer
-lookups (note that the gcc compiler generally produces good code for
-@code{switch} statements, reducing the need for more complex schemes).
-
 @item
-In addition to improving the algorithm, it would also be useful to
-generate an Ada package as the code output, in addition to the current
-C and C++ routines.
+It would also be useful to generate an Ada or Rust package as the code output,
+in addition to the current C and C++ routines.
 @end itemize
 
 @page
@@ -1522,7 +1622,7 @@ Hash Functions} Communications of the ACM, 28, 5(December 1985), 523-532
 
 @noindent
 [9] Schmidt, Douglas C. @i{GPERF: A Perfect Hash Function Generator}
-Second USENIX C++ Conference Proceedings, April 1990.
+Second USENIX C++ Conference Proceedings, (April 1990).
 
 @noindent
 [10] Schmidt, Douglas C. @i{GPERF: A Perfect Hash Function Generator}
@@ -1539,14 +1639,26 @@ Retrieving Method for Static Sets} Communications of the ACM, 20
 
 @noindent
 [13] Stallman, Richard M. @i{Using and Porting GNU CC} Free Software Foundation,
-1988.
+(1988).
 
 @noindent
-[14] Stroustrup, Bjarne @i{The C++ Programming Language.} Addison-Wesley, 1986.
+[14] Stroustrup, Bjarne @i{The C++ Programming Language.} Addison-Wesley, (1986).
 
 @noindent
 [15] Tiemann, Michael D. @i{User's Guide to GNU C++} Free Software
-Foundation, 1989.
+Foundation, (1989).
+
+@noindent
+[16] Z.J. Czech, G. Havas, and B.S. Majewski. @i{An optimal algorithm for
+generating minimal perfect hash functions} Information Processing Letters,
+(1992), 43(5):257-264.
+
+@noindent
+[17] F. C. Botelho, R. Pagh, N. Ziviani. @i{Simple and space-efficient
+minimal perfect hash functions} Proceedings of the 10th International
+Workshop on Algorithms and Data Structures (WADs'07), Springer-Verlag
+Lecture Notes in Computer Science, vol. 4619, Halifax, Canada, (August
+2007), 139-150.
 
 @node Concept Index
 @unnumbered Concept Index

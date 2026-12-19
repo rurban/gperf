@@ -85,14 +85,14 @@ enum Option_Type
   /* Optimize for position-independent code.  */
   SHAREDLIB    = 1 << 14,
 
-  /* Generate switch output to save space.  */
-  SWITCH       = 1 << 15,
-
   /* Don't include user-defined type definition in output -- it's already
      defined elsewhere.  */
   NOTYPE       = 1 << 16,
 
   /* --- Algorithm employed by gperf --- */
+
+  /* Generate switch output to save space.  */
+  SWITCH       = 1 << 15,
 
   /* Use the given key positions.  */
   POSITIONS    = 1 << 17,
@@ -106,15 +106,27 @@ enum Option_Type
   /* Randomly initialize the associated values table.  */
   RANDOM       = 1 << 20,
 
+  /* Use CHM.  */
+  CHM_ALGO     = 1 << 21,
+
+  /* Use CHM3.  */
+  CHM3_ALGO    = 1 << 22,
+
+  /* Use BDZ.  */
+  BDZ_ALGO     = 1 << 23,
+
+  /* Allow hash fudging for MPH.  */
+  FUDGING      = 1 << 24,
+
   /* --- Informative output --- */
 
   /* Enable debugging (prints diagnostics to stderr).  */
-  DEBUG        = 1 << 21,
+  DEBUG        = 1 << 25,
 
   /* --- Input file interpretation --- */
 
   /* The keywords are decimal or hexadecimal integers.  */
-  INTKEYS      = 1 << 22
+  INTKEYS      = 1 << 26
 };
 
 /* Class manager for gperf program Options.  */
@@ -140,6 +152,12 @@ public:
   bool                  operator[] (Option_Type option) const;
   /* Sets a given boolean option.  */
   void                  set (Option_Type option);
+
+  /* Clears a given boolean option.  */
+  void                  unset (Option_Type option);
+
+  /* Returns true if CHM, CHM3, or BDZ algo.  */
+  bool                  is_mph_algo () const;
 
   /* Returns the input file name.  */
   const char *          get_input_file_name () const;
@@ -222,10 +240,10 @@ public:
   /* Returns key positions.  */
   const Positions&      get_key_positions () const;
 
-private:
   /* Prints program usage to given stream.  */
   static void           short_usage (FILE * stream);
 
+private:
   /* Prints program usage to given stream.  */
   static void           long_usage (FILE * stream);
 

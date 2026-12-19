@@ -23,7 +23,7 @@
 SUBDIRS = lib src tests doc
 
 EXTRA_DIST = \
-  INSTALL.windows DEPENDENCIES HACKING JOIN-GNU \
+  INSTALL.windows DEPENDENCIES HACKING JOIN-GNU LICENSE.mph \
   autogen.sh Makefile.devel
 
 # Run the syntax checks that need gcc and g++.

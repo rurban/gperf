@@ -33,6 +33,8 @@
 #include <ctype.h> /* declares isxdigit() */
 #include "gl_map.hh"
 #include "gl_hash_map.h"
+#include <assert.h> /* defines assert() */
+#include <stdarg.h> /* declares va_start() etc. */
 #include "options.h"
 #include "arraylist.h"
 #include "hash-table.h"
@@ -128,7 +130,15 @@
 /* ==================== Initialization and Preparation ===================== */
 
 Search::Search (KeywordExt_List *list)
-  : _head (list)
+  : _head (list),
+    _keys (NULL),
+    _keylens (NULL),
+    _bdz_ordering (NULL),
+    _check_duplicates (1),
+    _has_duplicates (0),
+    _hash_body (NULL),
+    _hash_body_length (0),
+    _hash_body_allocated (0)
 {
   /* With option[INTKEYS], optimize() leaves these unused.  */
   _alpha_inc = NULL;
@@ -1577,6 +1587,34 @@ Search::compute_hash (KeywordExt *keyword) const
   return keyword->_hash_value = sum;
 }
 
+/* Seeds rand() for the next MPH attempt: once with the time for -r,
+   otherwise with the attempt number, for reproducible output.  */
+void Search::seed_hash ()
+{
+  static uint32_t attempt;
+
+  if (option[RANDOM])
+    {
+      if (attempt++ == 0)
+        srand (static_cast<unsigned int>(time (0)));
+    }
+  else
+    srand (attempt++);
+}
+
+/* A multiply-and-add hash function in uint32_t arithmetic.  The MPH
+   generators emit the same computation into the generated code.  */
+uint32_t Search::compute_hash (char const* key, uint32_t len,
+                               uint32_t mult, uint32_t seed) const
+{
+  const unsigned char *c = (const unsigned char *) key;
+  const unsigned char *end = c + len;
+  uint32_t hash = seed;
+  for (; c < end; c++)
+    hash = hash * mult + *c;
+  return hash;
+}
+
 /* Finds good _asso_values[].  */
 
 void
@@ -1727,7 +1765,10 @@ Search::optimize_intkeys ()
       { NULLSTRINGS, "--null-strings" },
       { SHAREDLIB, "--pic" },
       { SWITCH, "--switch" },
-      { POSITIONS, "--key-positions" }
+      { POSITIONS, "--key-positions" },
+      { CHM_ALGO, "--chm" },
+      { CHM3_ALGO, "--chm3" },
+      { BDZ_ALGO, "--bdz" }
     };
   for (size_t i = 0; i < sizeof (unsupported) / sizeof (unsupported[0]); i++)
     if (option[unsupported[i].opt])
@@ -1860,6 +1901,37 @@ Search::optimize_intkeys ()
 }
 
 void
+Search::add_hash_body (const char *fmt, ...)
+{
+  va_list args;
+
+  va_start (args, fmt);
+  int length = vsnprintf (NULL, 0, fmt, args);
+  va_end (args);
+  if (length < 0)
+    abort ();
+
+  size_t needed = _hash_body_length + length + 1;
+  if (needed > _hash_body_allocated)
+    {
+      size_t new_allocated = 2 * _hash_body_allocated;
+      if (new_allocated < needed)
+        new_allocated = needed < 4096 ? 4096 : needed;
+      char *new_hash_body = new char[new_allocated];
+      if (_hash_body_length > 0)
+        memcpy (new_hash_body, _hash_body, _hash_body_length);
+      delete[] _hash_body;
+      _hash_body = new_hash_body;
+      _hash_body_allocated = new_allocated;
+    }
+
+  va_start (args, fmt);
+  vsnprintf (_hash_body + _hash_body_length, length + 1, fmt, args);
+  va_end (args);
+  _hash_body_length += length;
+}
+
+void
 Search::optimize ()
 {
   /* Preparations.  */
@@ -1868,6 +1940,56 @@ Search::optimize ()
   if (option[INTKEYS])
     {
       optimize_intkeys ();
+      return;
+    }
+
+  if (option.is_mph_algo ())
+    {
+      uint32_t max_iterations = 0xffffffU;
+      _keys = new const char *[_total_keys];
+      _keylens = new uint32_t[_total_keys];
+      unsigned int k = 0;
+      for (KeywordExt_List *temp = _head; temp; temp = temp->rest (), k++)
+        {
+          KeywordExt *keyword = temp->first ();
+          keyword->_selchars = NULL;
+          keyword->_duplicate_link = NULL;
+          _keys[k] = keyword->_allchars;
+          _keylens[k] = keyword->_allchars_length;
+        }
+      _total_duplicates = 0;
+
+      for (;;) {
+        int rv;
+        if (option[CHM_ALGO])
+          rv = compute_chm ();
+        else if (option[CHM3_ALGO])
+          rv = compute_chm3 ();
+        else if (option[BDZ_ALGO])
+          rv = compute_bdz ();
+        if (!rv)
+          {
+            /* CHM is order preserving, BDZ is not.  */
+            unsigned int i = 0;
+            for (KeywordExt_List *temp = _head; temp; temp = temp->rest (), i++)
+              temp->first ()->_hash_value =
+                option[BDZ_ALGO] ? _bdz_ordering[i] : i;
+            sort ();
+            break;
+          }
+        if (_has_duplicates)
+          {
+            fprintf (stderr, "gperf: Duplicate keys forbidden\n");
+            exit (1);
+          }
+        if (option[DEBUG])
+          fputc ('.', stderr);
+        if (--max_iterations == 0)
+          {
+            fprintf (stderr, "gperf: Iteration count reached\n");
+            exit (1);
+          }
+      }
       return;
     }
 
@@ -1931,6 +2053,24 @@ Search::optimize ()
 
 Search::~Search ()
 {
+  delete[] _keys;
+  delete[] _keylens;
+  delete[] _bdz_ordering;
+  delete[] _hash_body;
+  if (option.is_mph_algo ())
+    {
+      if (option[DEBUG])
+        fprintf (stderr, "\nDumping key list information:\n"
+                 "total keywords = %d\n"
+                 "duplicates = %d\n"
+                 "minimum key length = %d\n"
+                 "maximum key length = %d\n",
+                 _total_keys, _has_duplicates,
+                 _min_key_len, _max_key_len);
+
+      return;
+    }
+
   delete _collision_detector;
   if (option[DEBUG])
     {

@@ -37,6 +37,8 @@ gperf_SOURCES = \
   bool-array.cc bool-array.h bool-array.icc \
   hash-table.cc hash-table.h \
   search.cc search.h \
-  output.cc output.h
+  output.cc output.h \
+  mph-chm.cc mph-chm3.cc mph-bdz.cc \
+  graph.h graph.icc graph2.cc graph3.cc
 
 CLEANFILES = *.manifest

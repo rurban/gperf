@@ -3,6 +3,9 @@ New in 3.4:
 * New option --intkeys and declaration %intkeys: the keywords can be
   decimal or hexadecimal integers, and the generated functions take an
   unsigned long.
+* New options --chm, --chm3, --bdz and declarations %chm, %chm3, %bdz:
+  minimal perfect hash functions of large keyword sets, created in linear
+  time.  CHM and CHM3 are order preserving.
 
 New in 3.3:
 

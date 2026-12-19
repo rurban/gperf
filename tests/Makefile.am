@@ -31,7 +31,9 @@ GPERF = ../src/gperf
 DIFF = diff -I 'code produced by gperf version' \
   $(if $(filter command,$(origin GPERF)),-I 'Command-line:')
 
-check-local : check-c check-ada check-modula3 check-pascal check-lang-utf8 check-lang-ucs2 check-smtp check-test check-large check-intkeys
+check-local : check-c check-ada check-modula3 check-pascal check-lang-utf8	\
+	check-lang-ucs2 check-smtp check-test check-large check-languages \
+	check-languages-S check-chm check-bdz check-intkeys
 	@true
 
 extracheck : @CHECK_LANG_SYNTAX@
@@ -43,6 +45,33 @@ check-c: test.$(OBJEXT)
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o cout cinset.c test.$(OBJEXT)
 	./cout -v < $(srcdir)/c.gperf | LC_ALL=C tr -d '\r' > c.out
 	$(DIFF) $(srcdir)/c.exp c.out
+
+check-chm: check-c-chm check-languages-chm check-languages-chm3 check-mph-dup
+check-bdz: check-c-bdz check-languages-bdz
+
+check-c-chm: test.$(OBJEXT)
+	$(GPERF) --chm -I < $(srcdir)/c.gperf > c2.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o cout2 c2.c test.$(OBJEXT)
+	@echo "testing C reserved words with chm, all items should be found in the set"
+	./cout2 $(srcdir)/c.gperf
+# The keywords of the permut tests need -D with the default algorithm.
+# The MPH algorithms ignore -D.
+check-mph-dup: test.$(OBJEXT)
+	@echo "testing that the MPH algorithms ignore -D"
+	for algo in chm chm3 bdz; do \
+	  for f in permut2 permut3 permutc2; do \
+	    sed -e '/^%{/,/^%%/d' $(srcdir)/$$f.gperf > mphdup.txt; \
+	    $(GPERF) --$$algo -D -I mphdup.txt > mphdup.c || exit 1; \
+	    $(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o mphdup mphdup.c test.$(OBJEXT) || exit 1; \
+	    ./mphdup mphdup.txt || exit 1; \
+	  done; \
+	done
+
+check-c-bdz: test.$(OBJEXT)
+	$(GPERF) --bdz -I < $(srcdir)/c.gperf > c4.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o cout4 c4.c test.$(OBJEXT)
+	@echo "testing C reserved words with bdz, all items should be found in the set"
+	./cout4 $(srcdir)/c.gperf
 
 check-ada: test.$(OBJEXT)
 	$(GPERF) -k1,4,'$$' -I $(srcdir)/ada.gperf > adainset.c
@@ -71,6 +100,36 @@ check-pascal: test.$(OBJEXT)
 	./pout -v < $(srcdir)/pascal.gperf | LC_ALL=C tr -d '\r' > pascal.out
 	$(DIFF) $(srcdir)/pascal.exp pascal.out
 
+check-languages: test1.$(OBJEXT)
+	$(GPERF) -I < $(srcdir)/languages.gperf > languages0.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o lout0 languages0.c test1.$(OBJEXT)
+	@echo "testing 685 languages, all items should be found in the set"
+	./lout0 $(srcdir)/languages.gperf
+
+check-languages-S: test1.$(OBJEXT)
+	$(GPERF) -S 2 -I < $(srcdir)/languages.gperf > languages1.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o lout1 languages1.c test1.$(OBJEXT)
+	@echo "testing languages with --switch 2, all items should be found in the set"
+	./lout1 $(srcdir)/languages.gperf
+
+check-languages-chm: test1.$(OBJEXT)
+	$(GPERF) --chm -I < $(srcdir)/languages.gperf > languages2.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o lout2 languages2.c test1.$(OBJEXT)
+	@echo "testing languages with chm, all items should be found in the set"
+	./lout2 $(srcdir)/languages.gperf
+
+check-languages-chm3: test1.$(OBJEXT)
+	$(GPERF) --chm3 -I < $(srcdir)/languages.gperf > languages3.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o lout3 languages3.c test1.$(OBJEXT)
+	@echo "testing languages with chm3, all items should be found in the set"
+	./lout3 $(srcdir)/languages.gperf
+
+check-languages-bdz: test1.$(OBJEXT)
+	$(GPERF) --bdz -I < $(srcdir)/languages.gperf > languages4.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o lout4 languages4.c test1.$(OBJEXT)
+	@echo "testing languages with bdz, all items should be found in the set"
+	./lout4 $(srcdir)/languages.gperf
+
 # check for 8-bit cleanliness
 check-lang-utf8: test.$(OBJEXT)
 	$(GPERF) -k1 -t -I -K foreign_name < $(srcdir)/lang-utf8.gperf > lu8inset.c
@@ -81,6 +140,9 @@ check-lang-utf8: test.$(OBJEXT)
 
 test.$(OBJEXT) : $(srcdir)/test.c
 	$(CC) -c $(CFLAGS) $(CPPFLAGS) $(srcdir)/test.c
+
+test1.$(OBJEXT) : $(srcdir)/test1.c
+	$(CC) -c $(CFLAGS) $(CPPFLAGS) $(srcdir)/test1.c
 
 # check for binary keywords with NUL bytes
 check-lang-ucs2: test2.$(OBJEXT)
@@ -231,6 +293,18 @@ check-lang-syntax : force
 	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf -H hash_function_name
 	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf -W word_list_name
 	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf -l --length-table-name=length_table_name
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --chm
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --chm -r
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --chm -r --allow-hash-fudging
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --chm -r -s 3 --allow-hash-fudging
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --chm3
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --chm3 -r
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --chm3 -r --allow-hash-fudging
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --chm3 -r -s 3 --allow-hash-fudging
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --bdz
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --bdz -r
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --bdz -r --allow-hash-fudging
+	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 $(srcdir)/jstest1.gperf --bdz -r -s 3 --allow-hash-fudging
 	sed -e 's,in_word_set,lookup_function_name,g' < $(srcdir)/jstest1.gperf > tmp-jstest1.gperf && \
 	$(VALIDATE) KR-C,C,ANSI-C,C++ -k1,2 tmp-jstest1.gperf -N lookup_function_name
 	sed -e 's,Perfect_Hash,class_name,g' < $(srcdir)/jstest1.gperf > tmp-jstest1.gperf && \
@@ -343,7 +417,9 @@ check-lang-syntax : force
 
 CLEANFILES = \
   *.$(OBJEXT) core *inset.c output.* *.out \
-  aout$(EXEEXT) cout$(EXEEXT) lu2out$(EXEEXT) lu8out$(EXEEXT) \
+  lout*$(EXEEXT) languages*.c c2.c c4.c cout*$(EXEEXT) \
+  mphdup.txt mphdup.c mphdup$(EXEEXT) \
+  aout$(EXEEXT) lu2out$(EXEEXT) lu8out$(EXEEXT) \
   m3out$(EXEEXT) pout$(EXEEXT) preout$(EXEEXT) smtp.c smtp$(EXEEXT) \
   *.manifest tmp-* valitest* \
   intkeys1.c intkeys1$(EXEEXT) intkeys2.c intkeys2$(EXEEXT) intkeys-err.*
@@ -352,7 +428,7 @@ clean-local :
 	rm -rf *.dSYM
 
 EXTRA_DIST = \
-    test.c \
+    test.c test1.c \
   c.gperf c.exp \
   ada.gperf ada-res.exp adadefs.gperf ada-pred.exp \
   modula3.gperf modula.exp \
