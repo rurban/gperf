@@ -24,6 +24,7 @@
 AUTOMAKE_OPTIONS = -Wno-portability
 
 GPERF = ../src/gperf
+PYTHON = python3
 #GPERF = valgrind --num-callers=20 --leak-check=yes --leak-resolution=high --show-reachable=yes ../src/gperf
 
 # When testing another gperf, e.g. "make check GPERF=/usr/bin/gperf", the
@@ -243,6 +244,13 @@ check-test: check-ada
 check-large:
 	$(GPERF) -m 10 < $(srcdir)/5000.gperf | $(POSTPROCESS_FOR_MINGW) > 5000.out
 	$(DIFF) $(srcdir)/5000.exp 5000.out
+
+# Measure the algorithms, and redo the performance graphs and the integer
+# keys table of the manual.  Needs python3 with plotly and kaleido, and
+# pdftops.
+run-perf : force
+	$(PYTHON) $(srcdir)/perf.py --gperf $(GPERF) --srcdir $(srcdir) \
+	  --outdir $(top_srcdir)/doc
 
 # check integer keys
 check-intkeys:
@@ -498,7 +506,8 @@ EXTRA_DIST = \
   jstest3.gperf \
   jstest4.gperf \
   c++.gperf irc.gperf jscript.gperf makeinfo.gperf \
-  intkeys1.gperf intkeys1.exp intkeys2.gperf intkeys2.exp
+  intkeys1.gperf intkeys1.exp intkeys2.gperf intkeys2.exp \
+  perf.py perf_test.c
 
-.PHONY : check-local extracheck force
+.PHONY : check-local extracheck run-perf force
 force :

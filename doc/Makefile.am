@@ -20,8 +20,15 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# The performance graphs and table, made by tests/perf.py.
+IMAGES = \
+  run.svg run.png run.pdf run.eps \
+  size.svg size.png size.pdf size.eps \
+  tables.svg tables.png tables.pdf tables.eps \
+  compile.svg compile.png compile.pdf compile.eps
+
 info_TEXINFOS = gperf.texi
-gperf_TEXINFOS = gpl-3.0.texi
+gperf_TEXINFOS = gpl-3.0.texi perf-intkeys.texi $(IMAGES)
 # Use the texinfo.tex in this directory, not in build-aux/.
 TEXINFO_TEX = texinfo.tex
 
@@ -48,7 +55,7 @@ gperf_toc.html : gperf.texi $(gperf_TEXINFOS)
 	  && $(TEXI2HTML) -number -split_chapter gperf.texi \
 	  && { mv gperf/gperf.html gperf_toc.html; \
 	       for file in gperf/*.html; do \
-	         sed -e 's/gperf\.html/gperf_toc.html/g' < $$file > `basename $$file` && rm -f $$file; \
+	         sed -e 's/gperf\.html/gperf_toc.html/g' -e 's|src="\.\./\./|src="./|g' < $$file > `basename $$file` && rm -f $$file; \
 	       done; \
 	       rmdir gperf; \
 	     }
@@ -57,12 +64,18 @@ install-data-local : gperf.t2h.html
 	$(MKDIR_P) '$(DESTDIR)$(htmldir)'
 	$(INSTALL_DATA) `test -f gperf.t2h.html || echo '$(srcdir)/'`gperf.t2h.html \
 	  '$(DESTDIR)$(htmldir)/gperf.html'
+	for f in run.png size.png tables.png compile.png; do \
+	  $(INSTALL_DATA) $(srcdir)/$$f '$(DESTDIR)$(htmldir)/'$$f || exit 1; \
+	done
 
 installdirs-local :
 	$(MKDIR_P) '$(DESTDIR)$(htmldir)'
 
 uninstall-local :
 	rm -f '$(DESTDIR)$(htmldir)/gperf.html'
+	for f in run.png size.png tables.png compile.png; do \
+	  rm -f '$(DESTDIR)$(htmldir)/'$$f; \
+	done
 
 man : gperf.1
 

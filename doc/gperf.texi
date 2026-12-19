@@ -174,6 +174,7 @@ Invoking @code{gperf}
 * Output Details::              Fine tuning Details in the Output Code
 * Algorithmic Details::         Changing the Algorithms employed by @code{gperf}
 * Verbosity::                   Informative Output
+* Performance::                 Performance of the Algorithms
 
 @end detailmenu
 @end menu
@@ -1090,6 +1091,7 @@ complete list of options.
 * Output Details::              Fine tuning Details in the Output Code
 * Algorithmic Details::         Changing the Algorithms employed by @code{gperf}
 * Verbosity::                   Informative Output
+* Performance::                 Performance of the Algorithms
 @end menu
 
 @node Output File
@@ -1465,7 +1467,7 @@ See @url{http://cmph.sourceforge.net/bdz.html}
 Use the default algorithm of @code{gperf} also for 10000 keywords or more.
 For such large keyword sets, @code{gperf} uses @samp{--chm} by default,
 because the default algorithm needs seconds to minutes there, and creates
-a sparse table that is slower to look up.  It does
+a sparse table that is slower to look up (@pxref{Performance}).  It does
 so only if none of @samp{--chm}, @samp{--chm3}, @samp{--bdz},
 @samp{--intkeys}, @samp{--switch}, @samp{--ignore-case},
 @samp{--seven-bit}, @samp{-L KR-C}, @samp{--no-strlen},
@@ -1610,6 +1612,63 @@ options is actually speeding up the search for a solution.  Some useful
 information is dumped at the end of the program when the @samp{-d}
 option is enabled.
 @end table
+
+@node Performance
+@section Performance of the Algorithms
+@cindex Performance
+
+These measurements compare the classic algorithm (@samp{--classic})
+with @samp{--chm}, @samp{--chm3} and @samp{--bdz}, for random words of a
+dictionary, and random identifiers beyond the size of the dictionary.
+The classic algorithm is only measured up to 20000 keywords, because it
+takes minutes beyond.  The script @file{tests/perf.py} creates them, with
+@samp{make -C tests run-perf}.
+
+@noindent
+@image{run,580pt,,run-times,.svg}
+
+The lookup time, in nanoseconds per found keyword.  Up to 10000
+keywords, the classic algorithm is the fastest, because its hash
+function needs no multiplications and no modulo.  From 20000 keywords
+on, @samp{--chm} is the fastest, closely followed by @samp{--chm3}.
+@samp{--bdz} is about twice as slow, because it needs a rank computation
+after the hash.
+
+@noindent
+@image{size,580pt,,output sizes,.svg}
+
+The size of the compiled code and tables, including the keywords.  The
+size of the MPH algorithms grows linearly with the number of keywords,
+the one of the classic algorithm faster, from 200 keywords on, because
+its keyword table becomes sparse.  For 10000 keywords, it is 20 times
+larger than the one of @samp{--chm}.
+
+@noindent
+@image{tables,580pt,,hash table sizes,.svg}
+
+The size of the hash tables of the MPH algorithms alone, without the
+keywords.  @samp{--chm} needs 8 bytes per keyword, @samp{--chm3} 5 bytes,
+and @samp{--bdz} only 0.4 bytes, 20 and 13 times less.  So for very large
+keyword sets, @samp{--bdz} creates by far the smallest hash tables, at
+the price of slower lookups.
+
+@noindent
+@image{compile,580pt,,gperf creation time,.svg}
+
+The time @code{gperf} needs to create the hash function.  The MPH
+algorithms handle 200000 keywords in about 2 seconds and 1000000
+keywords in 4 to 5 seconds, while the classic algorithm needs about 20
+seconds for 10000 keywords, and 2 minutes for 20000 keywords.  This is
+why @code{gperf} uses @samp{--chm} by default from 10000 keywords on.
+
+For integer keys, the following table compares @samp{--intkeys} with
+the string algorithms on the same keys, given as decimal or hexadecimal
+strings.
+
+@include perf-intkeys.texi
+
+@samp{--intkeys} looks up integer keys about 3 to 20 times faster than
+the string algorithms, with the smallest tables.
 
 @node Bugs
 @chapter Known Bugs and Limitations with @code{gperf}
