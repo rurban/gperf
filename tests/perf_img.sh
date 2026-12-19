@@ -3,7 +3,7 @@
 basedir="$(dirname $0)"
 VERSION=`${basedir}/../src/gperf --version | head -n1`
 if test -z "$PNG"; then
-  PNG="size gperf run"
+  PNG="size compile run"
 fi
 
 perf_graph()
@@ -19,9 +19,9 @@ size() {
     "sizes ($VERSION)"
 }
 
-gperf() {
+compile() {
   perf_graph \
-    'gperf.log' \
+    'compile.log' \
     "compile-times ($VERSION)"
 }
 

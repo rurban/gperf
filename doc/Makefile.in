@@ -58,8 +58,8 @@ INSTALL_PROGRAM = @INSTALL_PROGRAM@
 INSTALL_DATA = @INSTALL_DATA@
 MKINSTALLDIRS = $(SHELL) $(srcdir)/../build-aux/mkinstalldirs
 
-SVG = run.svg gperf.svg size.svg
-PNG = run.png gperf.png size.png
+SVG = run.svg compile.svg size.svg
+PNG = run.png compile.png size.png
 IMAGES = $(SVG)
 
 #### End of system configuration section. ####

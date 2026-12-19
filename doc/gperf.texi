@@ -1550,7 +1550,7 @@ Generated code sizes are stable for the algorithms, with the default algorithm
 detoriating at 1000 (number of keywords).
 
 @noindent
-@image{gperf,580pt,,gperf creation time,.svg}
+@image{compile,580pt,,gperf creation time,.svg}
 
 Compile times vary wildly, and can be improved with @samp{--random} or @samp{-f}.
 The MPH algorithms perform best overall, the non-MPH algorithms cannot

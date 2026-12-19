@@ -134,7 +134,7 @@ int main (int argc, char **argv)
      20000, 40000, 80000,
      200000, 2000000
    };
-   FILE *comp = fopen("gperf.log", "w");
+   FILE *comp = fopen("compile.log", "w");
    FILE *run = fopen("run.log", "w");
    FILE *fsize = fopen("size.log", "w");
    srand(0xbeef);
@@ -195,7 +195,7 @@ int main (int argc, char **argv)
          }
        }
      run = fopen("run.log", "a");
-     comp = fopen("gperf.log", "a");
+     comp = fopen("compile.log", "a");
    }
 #if 1
    for(int i=0; i<(sizeof sizes)/(sizeof *sizes); i++)

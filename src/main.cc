@@ -140,7 +140,7 @@ main (int argc, char *argv[])
 #ifdef PERF
       {
         uint64_t t1 = timer_end();
-        FILE *f = fopen ("gperf.log", "a");
+        FILE *f = fopen ("compile.log", "a");
         fprintf(f, "%20zu %20ld\n", searcher._total_keys, (signed long)(t1 - t0));
         fclose (f);
       }
