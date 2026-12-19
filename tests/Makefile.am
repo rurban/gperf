@@ -1,6 +1,7 @@
-# Makefile for gperf/tests
+## Makefile for gperf/tests
+## Process this file with automake to produce Makefile.in.
 
-# Copyright (C) 1989, 1992-1993, 1995, 1998, 2000, 2002-2004, 2007-2009, 2012, 2016, 2018, 2025 Free Software Foundation, Inc.
+# Copyright (C) 1989, 1992-1993, 1995, 1998, 2000, 2002-2004, 2007-2009, 2012, 2016, 2018, 2022, 2025-2026 Free Software Foundation, Inc.
 # Written by Douglas C. Schmidt <schmidt@ics.uci.edu>
 # and Bruno Haible <bruno@clisp.org>.
 #
@@ -19,49 +20,18 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-#### Start of system configuration section. ####
-
-# Directories used by "make":
-srcdir = @srcdir@
-
-# Programs used by "make":
-# C compiler
-CC = @CC@
-CFLAGS = @CFLAGS@
-CPP = @CPP@
-# C++ compiler
-CXX = @CXX@
-CXXFLAGS = @CXXFLAGS@
-CXXCPP = @CXXCPP@
-# Both C and C++ compiler
-CPPFLAGS = @CPPFLAGS@
-LDFLAGS = @LDFLAGS@
-OBJEXT = @OBJEXT@
-EXEEXT = @EXEEXT@
-# Other
-MV = mv
-LN = ln
-RM = rm -f
-@SET_MAKE@
-
-#### End of system configuration section. ####
-
-SHELL = /bin/sh
-
-VPATH = $(srcdir)
+# $(origin) and $(if) are GNU make features.
+AUTOMAKE_OPTIONS = -Wno-portability
 
 GPERF = ../src/gperf
 #GPERF = valgrind --num-callers=20 --leak-check=yes --leak-resolution=high --show-reachable=yes ../src/gperf
 
-all :
+# When testing another gperf, e.g. "make check GPERF=/usr/bin/gperf", the
+# "Command-line:" comment in the generated code differs, too.
+DIFF = diff -I 'code produced by gperf version' \
+  $(if $(filter command,$(origin GPERF)),-I 'Command-line:')
 
-install : all
-
-installdirs :
-
-uninstall :
-
-check : check-c check-ada check-modula3 check-pascal check-lang-utf8 check-lang-ucs2 check-smtp check-test check-large
+check-local : check-c check-ada check-modula3 check-pascal check-lang-utf8 check-lang-ucs2 check-smtp check-test check-large
 	@true
 
 extracheck : @CHECK_LANG_SYNTAX@
@@ -72,7 +42,7 @@ check-c: test.$(OBJEXT)
 	$(GPERF) -c -l -S1 -I -o $(srcdir)/c.gperf > cinset.c
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o cout cinset.c test.$(OBJEXT)
 	./cout -v < $(srcdir)/c.gperf | LC_ALL=C tr -d '\r' > c.out
-	diff $(srcdir)/c.exp c.out
+	$(DIFF) $(srcdir)/c.exp c.out
 
 check-ada: test.$(OBJEXT)
 	$(GPERF) -k1,4,'$$' -I $(srcdir)/ada.gperf > adainset.c
@@ -80,26 +50,26 @@ check-ada: test.$(OBJEXT)
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o aout adainset.c test.$(OBJEXT)
 	@echo "testing Ada reserved words, all items should be found in the set"
 	./aout -v < $(srcdir)/ada.gperf | LC_ALL=C tr -d '\r' > ada-res.out
-	diff $(srcdir)/ada-res.exp ada-res.out
+	$(DIFF) $(srcdir)/ada-res.exp ada-res.out
 	$(GPERF) -D -k1,'$$' -s 2 -I -o $(srcdir)/adadefs.gperf > preinset.c
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o preout preinset.c test.$(OBJEXT)
 	@echo "testing Ada predefined words, all items should be found in the set"
 	./preout -v < $(srcdir)/adadefs.gperf | LC_ALL=C tr -d '\r' > ada-pred.out
-	diff $(srcdir)/ada-pred.exp ada-pred.out
+	$(DIFF) $(srcdir)/ada-pred.exp ada-pred.out
 
 check-modula3: test.$(OBJEXT)
 	$(GPERF) -k1,2,'$$' -I -o $(srcdir)/modula3.gperf > m3inset.c
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o m3out m3inset.c test.$(OBJEXT)
 	@echo "testing Modula3 reserved words, all items should be found in the set"
 	./m3out -v < $(srcdir)/modula3.gperf | LC_ALL=C tr -d '\r' > modula.out
-	diff $(srcdir)/modula.exp modula.out
+	$(DIFF) $(srcdir)/modula.exp modula.out
 
 check-pascal: test.$(OBJEXT)
 	$(GPERF) -o -S2 -I < $(srcdir)/pascal.gperf > pinset.c
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o pout pinset.c test.$(OBJEXT)
 	@echo "testing Pascal reserved words, all items should be found in the set"
 	./pout -v < $(srcdir)/pascal.gperf | LC_ALL=C tr -d '\r' > pascal.out
-	diff $(srcdir)/pascal.exp pascal.out
+	$(DIFF) $(srcdir)/pascal.exp pascal.out
 
 # check for 8-bit cleanliness
 check-lang-utf8: test.$(OBJEXT)
@@ -107,7 +77,7 @@ check-lang-utf8: test.$(OBJEXT)
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o lu8out lu8inset.c test.$(OBJEXT)
 	@echo "testing UTF-8 encoded languages, all items should be found in the set"
 	sed -e '1,6d' -e 's/,.*//' < $(srcdir)/lang-utf8.gperf | ./lu8out -v | LC_ALL=C tr -d '\r' > lang-utf8.out
-	diff $(srcdir)/lang-utf8.exp lang-utf8.out
+	$(DIFF) $(srcdir)/lang-utf8.exp lang-utf8.out
 
 test.$(OBJEXT) : $(srcdir)/test.c
 	$(CC) -c $(CFLAGS) $(CPPFLAGS) $(srcdir)/test.c
@@ -118,7 +88,7 @@ check-lang-ucs2: test2.$(OBJEXT)
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o lu2out lu2inset.c test2.$(OBJEXT)
 	@echo "testing UCS-2 encoded languages, all items should be found in the set"
 	./lu2out -v < $(srcdir)/lang-ucs2.in | LC_ALL=C tr -d '\r' > lang-ucs2.out
-	diff $(srcdir)/lang-ucs2.exp lang-ucs2.out
+	$(DIFF) $(srcdir)/lang-ucs2.exp lang-ucs2.out
 
 test2.$(OBJEXT) : $(srcdir)/test2.c
 	$(CC) -c $(CFLAGS) $(CPPFLAGS) $(srcdir)/test2.c
@@ -140,42 +110,42 @@ check-smtp:
 POSTPROCESS_FOR_MINGW = LC_ALL=C tr -d '\r' | LC_ALL=C sed -e 's|[^ ]*[/\\][\\]*src[/\\][\\]*gperf[^ ]*|../src/gperf|'
 check-test: check-ada
 	$(GPERF) -L C -F ', 0, 0' -j1 -i 1 -g -o -t -G -N is_reserved_word -k1,3,'$$' < $(srcdir)/c-parse.gperf | $(POSTPROCESS_FOR_MINGW) > c-parse.out
-	diff $(srcdir)/c-parse.exp c-parse.out
+	$(DIFF) $(srcdir)/c-parse.exp c-parse.out
 	$(GPERF) -j1 -i 1 -g -o -t -N is_reserved_word -k1,3,'$$' < $(srcdir)/objc.gperf | $(POSTPROCESS_FOR_MINGW) > objc.out
-	diff $(srcdir)/objc.exp objc.out
+	$(DIFF) $(srcdir)/objc.exp objc.out
 	$(GPERF) -L C -F ', 0, 0, 0' -D -E -S1 -j1 -i 1 -g -o -t -k'*' < $(srcdir)/chill.gperf | $(POSTPROCESS_FOR_MINGW) > chill.out
-	diff $(srcdir)/chill.exp chill.out
+	$(DIFF) $(srcdir)/chill.exp chill.out
 	$(GPERF) -L C -F ', 0, 0' -j1 -g -o -t -N is_reserved_word -k1,4,7,'$$' < $(srcdir)/cplusplus.gperf | $(POSTPROCESS_FOR_MINGW) > cplusplus.out
-	diff $(srcdir)/cplusplus.exp cplusplus.out
+	$(DIFF) $(srcdir)/cplusplus.exp cplusplus.out
 	$(GPERF) -L C -F ', 0' -t -j1 -i 1 -g -o -N java_keyword -k1,3,'$$' < $(srcdir)/java.gperf | $(POSTPROCESS_FOR_MINGW) > java.out
-	diff $(srcdir)/java.exp java.out
+	$(DIFF) $(srcdir)/java.exp java.out
 	$(GPERF) -n -k1-8 -l < $(srcdir)/modula2.gperf | $(POSTPROCESS_FOR_MINGW) > modula2.out
-	diff $(srcdir)/modula2.exp modula2.out
+	$(DIFF) $(srcdir)/modula2.exp modula2.out
 	$(GPERF) -D -t -k1,'$$' < $(srcdir)/c-parse.gperf | $(POSTPROCESS_FOR_MINGW) > test-4.out
-	diff $(srcdir)/test-4.exp test-4.out
+	$(DIFF) $(srcdir)/test-4.exp test-4.out
 	$(GPERF) -g -o -j1 -t -N is_reserved_word < $(srcdir)/gpc.gperf | $(POSTPROCESS_FOR_MINGW) > gpc.out
-	diff $(srcdir)/gpc.exp gpc.out
+	$(DIFF) $(srcdir)/gpc.exp gpc.out
 	$(GPERF) -m5 < $(srcdir)/permut2.gperf | $(POSTPROCESS_FOR_MINGW) > permut2.out
-	diff $(srcdir)/permut2.exp permut2.out
+	$(DIFF) $(srcdir)/permut2.exp permut2.out
 	$(GPERF) -m5 < $(srcdir)/permut3.gperf | $(POSTPROCESS_FOR_MINGW) > permut3.out
-	diff $(srcdir)/permut3.exp permut3.out
+	$(DIFF) $(srcdir)/permut3.exp permut3.out
 	$(GPERF) -m5 --ignore-case < $(srcdir)/permutc2.gperf | $(POSTPROCESS_FOR_MINGW) > permutc2.out
-	diff $(srcdir)/permutc2.exp permutc2.out
+	$(DIFF) $(srcdir)/permutc2.exp permutc2.out
 	$(GPERF) -C -E -G -I -t < $(srcdir)/charsets.gperf | $(POSTPROCESS_FOR_MINGW) > charsets.out
-	diff $(srcdir)/charsets.exp charsets.out
+	$(DIFF) $(srcdir)/charsets.exp charsets.out
 	$(GPERF) -C -E -G -I -t < $(srcdir)/languages.gperf | $(POSTPROCESS_FOR_MINGW) > languages.out
-	diff $(srcdir)/languages.exp languages.out
+	$(DIFF) $(srcdir)/languages.exp languages.out
 	$(GPERF) -t < $(srcdir)/incomplete.gperf | $(POSTPROCESS_FOR_MINGW) > incomplete.out
-	diff $(srcdir)/incomplete.exp incomplete.out
+	$(DIFF) $(srcdir)/incomplete.exp incomplete.out
 # prints out the help message
 	-$(GPERF) -h | $(POSTPROCESS_FOR_MINGW) > test-6.out
-	diff $(srcdir)/test-6.exp test-6.out
+	$(DIFF) $(srcdir)/test-6.exp test-6.out
 	@echo "only if, do, for, case, goto, else, while, and return should be found "
 	./aout -v < $(srcdir)/c.gperf | $(POSTPROCESS_FOR_MINGW) > test-7.out
-	diff $(srcdir)/test-7.exp test-7.out
+	$(DIFF) $(srcdir)/test-7.exp test-7.out
 check-large:
 	$(GPERF) -m 10 < $(srcdir)/5000.gperf | $(POSTPROCESS_FOR_MINGW) > 5000.out
-	diff $(srcdir)/5000.exp 5000.out
+	$(DIFF) $(srcdir)/5000.exp 5000.out
 
 # The following validates valid language syntax with different parameters.
 # Works only with gcc and g++, and only on platforms where "gcc -ansi" is
@@ -329,30 +299,17 @@ check-lang-syntax : force
 	sed -e 's,stringpool,auxstrings,g' < $(srcdir)/jstest4.gperf > tmp-jstest4.gperf && \
 	$(VALIDATE) C,ANSI-C,C++ -k1,2 tmp-jstest4.gperf -t -P -Q auxstrings -S 10
 
-mostlyclean : clean
+CLEANFILES = \
+  *.$(OBJEXT) core *inset.c output.* *.out \
+  aout$(EXEEXT) cout$(EXEEXT) lu2out$(EXEEXT) lu8out$(EXEEXT) \
+  m3out$(EXEEXT) pout$(EXEEXT) preout$(EXEEXT) smtp.c smtp$(EXEEXT) \
+  *.manifest tmp-* valitest*
 
-clean : force
-	$(RM) *.$(OBJEXT) core *inset.c output.* *.out \
-	      aout$(EXEEXT) aout$(EXEEXT).manifest \
-	      cout$(EXEEXT) cout$(EXEEXT).manifest \
-	      lu2out$(EXEEXT) lu2out$(EXEEXT).manifest \
-	      lu8out$(EXEEXT) lu8out$(EXEEXT).manifest \
-	      m3out$(EXEEXT) m3out$(EXEEXT).manifest \
-	      pout$(EXEEXT) pout$(EXEEXT).manifest \
-	      preout$(EXEEXT) preout$(EXEEXT).manifest \
-	      smtp.c smtp$(EXEEXT) smtp$(EXEEXT).manifest \
-	      tmp-* valitest*
-	$(RM) -r *.dSYM
+clean-local :
+	rm -rf *.dSYM
 
-distclean : clean
-	$(RM) config.status config.log config.cache Makefile
-
-maintainer-clean : distclean
-
-# List of source files.
-SOURCE_FILES = \
-  configure.ac Makefile.in \
-  test.c \
+EXTRA_DIST = \
+    test.c \
   c.gperf c.exp \
   ada.gperf ada-res.exp adadefs.gperf ada-pred.exp \
   modula3.gperf modula.exp \
@@ -383,21 +340,6 @@ SOURCE_FILES = \
   jstest3.gperf \
   jstest4.gperf \
   c++.gperf irc.gperf jscript.gperf makeinfo.gperf
-# List of distributed files imported from other packages.
-IMPORTED_FILES =
-# List of distributed files generated by autotools or Makefile.devel.
-GENERATED_FILES = \
-  configure
-# List of distributed files generated by "make".
-DISTRIBUTED_BUILT_FILES =
-# List of distributed files.
-DISTFILES = $(SOURCE_FILES) $(IMPORTED_FILES) $(GENERATED_FILES) $(DISTRIBUTED_BUILT_FILES)
 
-distdir : $(DISTFILES)
-	for file in $(DISTFILES); do \
-	  if test -f $$file; then dir='.'; else dir='$(srcdir)'; fi; \
-	  cp -p $$dir/$$file '$(distdir)'/$$file || exit 1; \
-	done
-
+.PHONY : check-local extracheck force
 force :
-

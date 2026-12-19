@@ -8,4 +8,5 @@
 # Files brought in by automake:
 /depcomp
 /missing
+/test-driver
 
