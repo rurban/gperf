@@ -7,6 +7,6 @@
 /ar-lib
 # Files brought in by automake:
 /depcomp
+/mdate-sh
 /missing
 /test-driver
-
