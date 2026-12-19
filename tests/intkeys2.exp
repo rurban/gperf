@@ -1,0 +1,116 @@
+/* ANSI-C code produced by gperf version 3.3 */
+/* Command-line: gperf -K code -C  */
+
+
+/* Unicode confusables, as hexadecimal integer keys with a struct type.  */
+#include <stdlib.h>
+#include <string.h>
+struct confusable { unsigned long code; const char *ascii; };
+
+#define TOTAL_KEYWORDS 11
+#define MIN_HASH_VALUE 0
+#define MAX_HASH_VALUE 24
+/* maximum key range = 25, duplicates = 0 */
+
+#ifdef __GNUC__
+__inline
+#else
+#ifdef __cplusplus
+inline
+#endif
+#endif
+static unsigned int
+hash (register unsigned long key)
+{
+  return (unsigned int) ((key - 34) % 26);
+}
+
+const struct confusable *
+in_word_set (register unsigned long num)
+{
+#if (defined __GNUC__ && __GNUC__ + (__GNUC_MINOR__ >= 6) > 4) || (defined __clang__ && __clang_major__ >= 3)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+  static const struct confusable wordlist[] =
+    {
+      {0x22, "''"},
+      {0x22},
+      {0xFF10, "O"},
+      {0x22},
+      {0x1D7CE, "0"},
+      {0x22},
+      {0x41E, "O"},
+      {0x22},
+      {0x22},
+      {0x22},
+      {0x2010, "-"},
+      {0x22},
+      {0x22},
+      {0x49, "l"},
+      {0x30, "O"},
+      {0x31, "l"},
+      {0x22},
+      {0x22},
+      {0x22},
+      {0x22},
+      {0x22},
+      {0x391, "A"},
+      {0x22},
+      {0x6D, "rn"},
+      {0x1C0, "l"}
+    };
+#if (defined __GNUC__ && __GNUC__ + (__GNUC_MINOR__ >= 6) > 4) || (defined __clang__ && __clang_major__ >= 3)
+#pragma GCC diagnostic pop
+#endif
+
+  {
+    register unsigned int key = hash (num);
+
+    if (key <= MAX_HASH_VALUE)
+      {
+        register const struct confusable *resword = &wordlist[key];
+
+        if (num == resword->code)
+          return resword;
+      }
+  }
+  return (const struct confusable *) 0;
+}
+
+static const struct { unsigned long code; const char *ascii; } hits[] =
+{
+  { 0x22, "''" }, { 0x30, "O" }, { 0x31, "l" }, { 0x49, "l" },
+  { 0x6D, "rn" }, { 0x1C0, "l" }, { 0x391, "A" }, { 0x41E, "O" },
+  { 0x2010, "-" }, { 0xFF10, "O" }, { 0x1D7CE, "0" }
+};
+static unsigned long misses[] =
+{
+  0, 0x21, 0x23, 0x32, 0x48, 0x6C, 0x1D7CF, 0x22 + 26, 0x1D7CE + 26,
+  0x100022, 4294967295UL
+};
+int main ()
+{
+  unsigned int i;
+  for (i = 0; i < sizeof (hits) / sizeof (hits[0]); i++)
+    {
+#ifdef CPLUSPLUS_TEST
+      const struct confusable *resword = Perfect_Hash::in_word_set (hits[i].code);
+#else
+      const struct confusable *resword = in_word_set (hits[i].code);
+#endif
+      if (!resword || resword->code != hits[i].code
+          || strcmp (resword->ascii, hits[i].ascii) != 0)
+        exit (1);
+    }
+  for (i = 0; i < sizeof (misses) / sizeof (misses[0]); i++)
+    {
+#ifdef CPLUSPLUS_TEST
+      if (Perfect_Hash::in_word_set (misses[i]))
+#else
+      if (in_word_set (misses[i]))
+#endif
+        exit (1);
+    }
+  return 0;
+}

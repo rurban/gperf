@@ -111,7 +111,9 @@ Output::Output (KeywordExt_List *head, const char *struct_decl,
                 int total_keys, int max_key_len, int min_key_len,
                 bool hash_includes_len, const Positions& positions,
                 const unsigned int *alpha_inc, int total_duplicates,
-                unsigned int alpha_size, const int *asso_values)
+                unsigned int alpha_size, const int *asso_values,
+                unsigned long intkey_min, unsigned long intkey_div,
+                unsigned long intkey_mod)
   : _head (head), _struct_decl (struct_decl),
     _struct_decl_lineno (struct_decl_lineno), _return_type (return_type),
     _struct_tag (struct_tag),
@@ -127,7 +129,9 @@ Output::Output (KeywordExt_List *head, const char *struct_decl,
     _hash_includes_len (hash_includes_len),
     _key_positions (positions), _alpha_inc (alpha_inc),
     _total_duplicates (total_duplicates), _alpha_size (alpha_size),
-    _asso_values (asso_values)
+    _asso_values (asso_values),
+    _intkey_min (intkey_min), _intkey_div (intkey_div),
+    _intkey_mod (intkey_mod)
 {
 }
 
@@ -261,8 +265,11 @@ Output::output_constants (struct Output_Constants& style) const
 {
   style.output_start ();
   output_constant (style, "TOTAL_KEYWORDS", _total_keys);
-  output_constant (style, "MIN_WORD_LENGTH", _min_key_len);
-  output_constant (style, "MAX_WORD_LENGTH", _max_key_len);
+  if (!option[INTKEYS])
+    {
+      output_constant (style, "MIN_WORD_LENGTH", _min_key_len);
+      output_constant (style, "MAX_WORD_LENGTH", _max_key_len);
+    }
   output_constant (style, "MIN_HASH_VALUE", _min_hash_value);
   output_constant (style, "MAX_HASH_VALUE", _max_hash_value);
   style.output_end ();
@@ -2098,6 +2105,203 @@ Output::output_lookup_function () const
 
 /* ------------------------------------------------------------------------- */
 
+/* Integer keys.  The hash function and the lookup function take the key as
+   'unsigned long', which has at least 32 bits.  */
+
+/* Returns the largest integer key.  */
+
+static unsigned long
+max_intkey (KeywordExt_List *head)
+{
+  unsigned long max = 0;
+  for (KeywordExt_List *temp = head; temp; temp = temp->rest ())
+    if (max < temp->first ()->_intkey)
+      max = temp->first ()->_intkey;
+  return max;
+}
+
+/* Prints an integer key, in hexadecimal if it was given so.  */
+
+static void
+output_intkey (const KeywordExt *keyword)
+{
+  if (keyword->_allchars_length > 2
+      && (keyword->_allchars[1] == 'x' || keyword->_allchars[1] == 'X'))
+    printf ("0x%lX", keyword->_intkey);
+  else
+    printf ("%lu", keyword->_intkey);
+}
+
+/* Generates the hash function for integer keys.  */
+
+void
+Output::output_intkey_hash_function () const
+{
+  if (option[CPLUSPLUS])
+    printf ("inline ");
+  else
+    printf ("#ifdef __GNUC__\n"
+            "__inline\n"
+            "#else\n"
+            "#ifdef __cplusplus\n"
+            "inline\n"
+            "#endif\n"
+            "#endif\n"
+            "static ");
+  printf ("unsigned int\n");
+  if (option[CPLUSPLUS])
+    printf ("%s::", option.get_class_name ());
+  printf ("%s ", option.get_hash_name ());
+  printf (option[KRC] | option[C] ?
+                 "(key)\n"
+            "     %sunsigned long key;\n" :
+                 "(%sunsigned long key)\n",
+          register_scs);
+  printf ("{\n"
+          "  return ");
+  if (option[CPLUSPLUS])
+    printf ("static_cast<unsigned int> (");
+  else
+    printf ("(unsigned int) (");
+  if (_intkey_min != 0)
+    printf ("(key - %lu)", _intkey_min);
+  else
+    printf ("key");
+  if (_intkey_div != 1)
+    printf (" / %lu", _intkey_div);
+  if (_intkey_mod != 0)
+    printf (" %% %lu", _intkey_mod);
+  printf (");\n"
+          "}\n\n");
+}
+
+/* Generates the keyword table for integer keys.  The empty slots get a
+   keyword, whose hash value differs from the slot index, so that the lookup
+   function does not find it there.  */
+
+void
+Output::output_intkey_keyword_table () const
+{
+  const char *indent = option[GLOBAL] ? "" : "  ";
+  /* The keyword with the smallest hash value fills the empty slots.  */
+  const KeywordExt *filler = _head->first ();
+
+  bool silence_missing_initializer_warning =
+    option[TYPE] && !option.has_initializer_suffix ();
+  const char *preprocessor_condition =
+    "(defined __GNUC__ && __GNUC__ + (__GNUC_MINOR__ >= 6) > 4) || (defined __clang__ && __clang_major__ >= 3)";
+  if (silence_missing_initializer_warning)
+    {
+      printf ("#if %s\n", preprocessor_condition);
+      printf ("#pragma GCC diagnostic push\n");
+      printf ("#pragma GCC diagnostic ignored \"-Wmissing-field-initializers\"\n");
+      printf ("#endif\n");
+    }
+
+  printf ("%sstatic ", indent);
+  output_const_type (const_readonly_array, _wordlist_eltype);
+  printf ("%s[] =\n"
+          "%s  {\n",
+          option.get_wordlist_name (), indent);
+
+  /* Plain keys are put in rows.  */
+  const int columns = (option[TYPE] || option[DEBUG] ? 1 : 8);
+  int index = 0;
+  for (KeywordExt_List *temp = _head; temp; temp = temp->rest ())
+    {
+      KeywordExt *keyword = temp->first ();
+      for (; index <= static_cast<int>(keyword->_hash_value); index++)
+        {
+          bool blank = (index < static_cast<int>(keyword->_hash_value));
+          if (index > 0)
+            printf (index % columns == 0 ? ",\n" : ", ");
+          if (!blank && option[TYPE])
+            output_line_directive (keyword->_lineno);
+          if (index % columns == 0)
+            printf ("%s    ", indent);
+          if (option[TYPE])
+            printf ("{");
+          output_intkey (blank ? filler : keyword);
+          if (option[TYPE])
+            {
+              if (blank)
+                printf ("%s", option.get_initializer_suffix ());
+              else if (strlen (keyword->_rest) > 0)
+                printf (",%s", keyword->_rest);
+              printf ("}");
+            }
+          if (!blank)
+            {
+              keyword->_final_index = index;
+              if (option[DEBUG])
+                printf (" /* hash value = %d */", keyword->_hash_value);
+            }
+        }
+    }
+  printf ("\n"
+          "%s  };\n", indent);
+
+  if (silence_missing_initializer_warning)
+    {
+      printf ("#if %s\n", preprocessor_condition);
+      printf ("#pragma GCC diagnostic pop\n");
+      printf ("#endif\n");
+    }
+  printf ("\n");
+}
+
+/* Generates the lookup function for integer keys.  */
+
+void
+Output::output_intkey_lookup_function () const
+{
+  printf ("%s%s\n", const_for_struct, _return_type);
+  if (option[CPLUSPLUS])
+    printf ("%s::", option.get_class_name ());
+  printf ("%s ", option.get_function_name ());
+  printf (option[KRC] | option[C] ?
+                 "(num)\n"
+            "     %sunsigned long num;\n" :
+                 "(%sunsigned long num)\n",
+          register_scs);
+  printf ("{\n");
+
+  if (option[ENUM] && !option[GLOBAL])
+    {
+      Output_Enum style ("  ");
+      output_constants (style);
+    }
+
+  if (!option[GLOBAL])
+    output_intkey_keyword_table ();
+
+  /* Without modulo, keys outside the range of keywords hash outside of the
+     table.  With modulo, the comparison rejects them.  */
+  printf ("  {\n"
+          "    %sunsigned int key = %s (num);\n\n"
+          "    if (key <= %sMAX_HASH_VALUE)\n"
+          "      {\n"
+          "        %s%s%sresword = &%s[key];\n\n"
+          "        if (num == %s%s)\n"
+          "          return resword;\n"
+          "      }\n"
+          "  }\n",
+          register_scs, option.get_hash_name (),
+          option.get_constants_prefix (),
+          register_scs, const_for_struct, _return_type,
+          option.get_wordlist_name (),
+          option[TYPE] ? "resword->" : "*resword",
+          option[TYPE] ? option.get_slot_name () : "");
+
+  if (option[CPLUSPLUS])
+    printf ("  return static_cast<%s%s> (0);\n", const_for_struct, _return_type);
+  else
+    printf ("  return (%s%s) 0;\n", const_for_struct, _return_type);
+  printf ("}\n");
+}
+
+/* ------------------------------------------------------------------------- */
+
 /* Generates the hash function and the key word recognizer function
    based upon the user's Options.  */
 
@@ -2126,7 +2330,27 @@ Output::output ()
       const_for_struct = "";
     }
 
-  if (!option[TYPE])
+  if (option[INTKEYS] && !option[TYPE])
+    {
+      /* The smallest type that holds all keys.  */
+      unsigned long max = max_intkey (_head);
+      if (max <= UCHAR_MAX)
+        {
+          _struct_tag = "unsigned char";
+          _return_type = (const_always[0] ? "const unsigned char *" : "unsigned char *");
+        }
+      else if (max <= USHRT_MAX)
+        {
+          _struct_tag = "unsigned short";
+          _return_type = (const_always[0] ? "const unsigned short *" : "unsigned short *");
+        }
+      else
+        {
+          _struct_tag = "unsigned long";
+          _return_type = (const_always[0] ? "const unsigned long *" : "unsigned long *");
+        }
+    }
+  else if (!option[TYPE])
     {
       _return_type = (const_always[0] ? "const char *" : "char *");
       _struct_tag = (const_always[0] ? "const char *" : "char *");
@@ -2146,7 +2370,7 @@ Output::output ()
   printf (" code produced by gperf version %s */\n", version_string);
   option.print_options ();
   printf ("\n");
-  if (!option[POSITIONS])
+  if (!option[POSITIONS] && !option[INTKEYS])
     {
       printf ("/* Computed positions: -k'");
       _key_positions.print();
@@ -2154,7 +2378,7 @@ Output::output ()
     }
   printf ("\n");
 
-  if (_charset_dependent
+  if (_charset_dependent && !option[INTKEYS]
       && (_key_positions.get_size() > 0 || option[UPPERLOWER]))
     {
       /* The generated tables assume that the execution character set is
@@ -2234,7 +2458,18 @@ Output::output ()
         }
     }
 
-  if (option[CPLUSPLUS])
+  if (option[CPLUSPLUS] && option[INTKEYS])
+    printf ("class %s\n"
+            "{\n"
+            "private:\n"
+            "  static inline unsigned int %s (unsigned long key);\n"
+            "public:\n"
+            "  static %s%s%s (unsigned long num);\n"
+            "};\n"
+            "\n",
+            option.get_class_name (), option.get_hash_name (),
+            const_for_struct, _return_type, option.get_function_name ());
+  else if (option[CPLUSPLUS])
     printf ("class %s\n"
             "{\n"
             "private:\n"
@@ -2246,14 +2481,24 @@ Output::output ()
             option.get_class_name (), option.get_hash_name (),
             const_for_struct, _return_type, option.get_function_name ());
 
-  output_hash_function ();
+  if (option[INTKEYS])
+    {
+      output_intkey_hash_function ();
+      if (option[GLOBAL])
+        output_intkey_keyword_table ();
+      output_intkey_lookup_function ();
+    }
+  else
+    {
+      output_hash_function ();
 
-  if (option[SHAREDLIB] && (option[GLOBAL] || option[TYPE]))
-    output_lookup_pools ();
-  if (option[GLOBAL])
-    output_lookup_tables ();
+      if (option[SHAREDLIB] && (option[GLOBAL] || option[TYPE]))
+        output_lookup_pools ();
+      if (option[GLOBAL])
+        output_lookup_tables ();
 
-  output_lookup_function ();
+      output_lookup_function ();
+    }
 
   if (_verbatim_code < _verbatim_code_end)
     {

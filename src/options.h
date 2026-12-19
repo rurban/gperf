@@ -109,7 +109,12 @@ enum Option_Type
   /* --- Informative output --- */
 
   /* Enable debugging (prints diagnostics to stderr).  */
-  DEBUG        = 1 << 21
+  DEBUG        = 1 << 21,
+
+  /* --- Input file interpretation --- */
+
+  /* The keywords are decimal or hexadecimal integers.  */
+  INTKEYS      = 1 << 22
 };
 
 /* Class manager for gperf program Options.  */

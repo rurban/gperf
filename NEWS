@@ -1,3 +1,9 @@
+New in 3.4:
+
+* New option --intkeys and declaration %intkeys: the keywords can be
+  decimal or hexadecimal integers, and the generated functions take an
+  unsigned long.
+
 New in 3.3:
 
 * Speedup: gperf is now between 2x and 2.5x faster.

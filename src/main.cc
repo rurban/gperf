@@ -109,7 +109,10 @@ main (int argc, char *argv[])
                           searcher._alpha_inc,
                           searcher._total_duplicates,
                           searcher._alpha_size,
-                          searcher._asso_values);
+                          searcher._asso_values,
+                          searcher._intkey_min,
+                          searcher._intkey_div,
+                          searcher._intkey_mod);
         outputter.output ();
 
         /* Check for write error on stdout.  */

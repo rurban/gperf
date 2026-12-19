@@ -29,6 +29,8 @@
 #include <time.h> /* declares time() */
 #include <math.h> /* declares exp() */
 #include <limits.h> /* defines INT_MIN, INT_MAX, UINT_MAX, CHAR_BIT */
+#include <errno.h> /* defines errno, ERANGE */
+#include <ctype.h> /* declares isxdigit() */
 #include "gl_map.hh"
 #include "gl_hash_map.h"
 #include "options.h"
@@ -128,6 +130,19 @@
 Search::Search (KeywordExt_List *list)
   : _head (list)
 {
+  /* With option[INTKEYS], optimize() leaves these unused.  */
+  _alpha_inc = NULL;
+  _alpha_size = 0;
+  _alpha_unify = NULL;
+  _max_selchars_length = 0;
+  _total_duplicates = 0;
+  _occurrences = NULL;
+  _asso_values = NULL;
+  _list_len = 0;
+  _collision_detector = NULL;
+  _intkey_min = 0;
+  _intkey_div = 1;
+  _intkey_mod = 0;
 }
 
 void
@@ -1667,11 +1682,194 @@ Search::sort ()
   _head = mergesort_list (_head, less_by_hash_value);
 }
 
+/* ========================= Integer keys (--intkeys) ====================== */
+
+/* The largest integer key.  The generated code holds the keys in
+   'unsigned long', which has at least 32 bits.  */
+#define MAX_INTKEY 0xFFFFFFFFUL
+
+/* Comparison function for sorting by increasing _intkey.  */
+static bool
+less_by_intkey (KeywordExt *keyword1, KeywordExt *keyword2)
+{
+  return keyword1->_intkey < keyword2->_intkey;
+}
+
+/* Returns the greatest common divisor of A and B.  */
+static unsigned long
+gcd (unsigned long a, unsigned long b)
+{
+  while (b != 0)
+    {
+      unsigned long r = a % b;
+      a = b;
+      b = r;
+    }
+  return a;
+}
+
+/* Finds the hash function  ((key - _intkey_min) / _intkey_div) % _intkey_mod
+   for keywords that are all decimal or hexadecimal integers.
+   _intkey_div is the greatest common divisor of the distances between the
+   keys, and _intkey_mod the smallest table size, starting at the number of
+   keys, that maps all keys to different slots.  _intkey_mod is 0 if the
+   table spans the full range, and no modulo is needed.  */
+
+void
+Search::optimize_intkeys ()
+{
+  static const struct { Option_Type opt; const char *name; } unsupported[] =
+    {
+      { UPPERLOWER, "--ignore-case" },
+      { SEVENBIT, "--seven-bit" },
+      { LENTABLE, "--compare-lengths" },
+      { COMP, "--compare-strncmp" },
+      { NULLSTRINGS, "--null-strings" },
+      { SHAREDLIB, "--pic" },
+      { SWITCH, "--switch" },
+      { POSITIONS, "--key-positions" }
+    };
+  for (size_t i = 0; i < sizeof (unsupported) / sizeof (unsupported[0]); i++)
+    if (option[unsupported[i].opt])
+      {
+        fprintf (stderr, "Option %s cannot be used with --intkeys.\n",
+                 unsupported[i].name);
+        exit (1);
+      }
+
+  /* Parse the keywords.  */
+  _total_keys = 0;
+  for (KeywordExt_List *temp = _head; temp; temp = temp->rest ())
+    {
+      KeywordExt *keyword = temp->first ();
+      const char *s = keyword->_allchars;
+      int len = keyword->_allchars_length;
+      int base = 10;
+      if (len > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+        {
+          base = 16;
+          s += 2;
+          len -= 2;
+        }
+      bool valid = (len > 0 && len < 64);
+      for (int i = 0; valid && i < len; i++)
+        valid = (base == 16 ? isxdigit ((unsigned char) s[i])
+                 : s[i] >= '0' && s[i] <= '9');
+      unsigned long value = 0;
+      if (valid)
+        {
+          char buf[64];
+          memcpy (buf, s, len);
+          buf[len] = '\0';
+          errno = 0;
+          value = strtoul (buf, NULL, base);
+          valid = (errno == 0 && value <= MAX_INTKEY);
+        }
+      if (!valid)
+        {
+          fprintf (stderr, "Keyword '%.*s' on line %u is not a decimal or "
+                   "hexadecimal integer between 0 and %lu.\n",
+                   keyword->_allchars_length, keyword->_allchars,
+                   keyword->_lineno, MAX_INTKEY);
+          exit (1);
+        }
+      keyword->_intkey = value;
+      _total_keys++;
+    }
+  _head = mergesort_list (_head, less_by_intkey);
+  _list_len = _total_keys;
+  _total_duplicates = 0;
+
+  /* Reject duplicates, and compute the greatest common divisor of the
+     distances.  */
+  _intkey_min = _head->first ()->_intkey;
+  _intkey_div = 0;
+  {
+    unsigned long prev = _intkey_min;
+    for (KeywordExt_List *temp = _head->rest (); temp; temp = temp->rest ())
+      {
+        KeywordExt *keyword = temp->first ();
+        if (keyword->_intkey == prev)
+          {
+            fprintf (stderr, "Duplicate keyword '%.*s' on line %u.\n",
+                     keyword->_allchars_length, keyword->_allchars,
+                     keyword->_lineno);
+            exit (1);
+          }
+        _intkey_div = gcd (_intkey_div, keyword->_intkey - _intkey_min);
+        prev = keyword->_intkey;
+      }
+    if (_intkey_div == 0)
+      _intkey_div = 1;
+    /* The number of slots without modulo.  */
+    unsigned long range = (prev - _intkey_min) / _intkey_div + 1;
+
+    /* Find the smallest table size that maps all keys to different slots.
+       The full range always does it, but can be too large.  */
+    unsigned long max_size = 16 * (unsigned long) _total_keys;
+    if (max_size < 1024)
+      max_size = 1024;
+    if (max_size > range)
+      max_size = range;
+    /* used[slot] == size marks the slots, that are taken with this size.
+       This avoids clearing the array for each size.  */
+    unsigned long *used = new unsigned long[max_size];
+    memset (used, 0, max_size * sizeof (unsigned long));
+    /* Limit the search to about a second.  */
+    long probes = 50000000;
+    unsigned long found = 0;
+    for (unsigned long size = _total_keys;
+         size < max_size && probes > 0 && !found;
+         size++)
+      {
+        KeywordExt_List *temp;
+        for (temp = _head; temp; temp = temp->rest ())
+          {
+            unsigned long slot =
+              (temp->first ()->_intkey - _intkey_min) / _intkey_div % size;
+            probes--;
+            if (used[slot] == size)
+              break;
+            used[slot] = size;
+          }
+        if (!temp)
+          found = size;
+      }
+    delete[] used;
+    if (found)
+      _intkey_mod = found;
+    else if (max_size == range)
+      _intkey_mod = 0;
+    else
+      {
+        fprintf (stderr, "The %d integer keys are too sparse for a table "
+                 "of at most %lu entries.\n", _total_keys, max_size);
+        exit (1);
+      }
+  }
+
+  for (KeywordExt_List *temp = _head; temp; temp = temp->rest ())
+    {
+      KeywordExt *keyword = temp->first ();
+      unsigned long slot = (keyword->_intkey - _intkey_min) / _intkey_div;
+      if (_intkey_mod)
+        slot %= _intkey_mod;
+      keyword->_hash_value = slot;
+    }
+  sort ();
+}
+
 void
 Search::optimize ()
 {
   /* Preparations.  */
   prepare ();
+
+  if (option[INTKEYS])
+    {
+      optimize_intkeys ();
+      return;
+    }
 
   /* Step 1: Finding good byte positions.  */
   find_positions ();

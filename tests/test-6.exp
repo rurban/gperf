@@ -23,6 +23,8 @@ Input file interpretation:
       --ignore-case      Consider upper and lower case ASCII characters as
                          equivalent. Note that locale dependent case mappings
                          are ignored.
+      --intkeys          The keywords are decimal or hexadecimal integers,
+                         and the generated functions take an unsigned long.
 
 Language for the output code:
   -L, --language=LANGUAGE-NAME

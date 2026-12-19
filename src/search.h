@@ -37,6 +37,8 @@ public:
                         ~Search ();
   void                  optimize ();
 private:
+  /* Finds the hash function for integer keys.  */
+  void                  optimize_intkeys ();
   void                  prepare ();
 
   /* Computes the upper bound on the indices passed to asso_values[],
@@ -142,6 +144,13 @@ public:
   int *                 _occurrences;
   /* Value associated with each character. */
   int *                 _asso_values;
+
+  /* With option[INTKEYS], the hash function is
+     ((key - _intkey_min) / _intkey_div) % _intkey_mod,
+     without the modulo if _intkey_mod is 0.  */
+  unsigned long         _intkey_min;
+  unsigned long         _intkey_div;
+  unsigned long         _intkey_mod;
 
 private:
 

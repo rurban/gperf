@@ -38,6 +38,7 @@ INLINE
 KeywordExt::KeywordExt (const char *allchars, int allchars_length,
                         const char *rest, unsigned int lineno)
   : Keyword (allchars, allchars_length, rest, lineno),
-    _final_index (-1)
+    _selchars (NULL), _selchars_length (0), _duplicate_link (NULL),
+    _final_index (-1), _intkey (0)
 {
 }

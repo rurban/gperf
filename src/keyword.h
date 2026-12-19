@@ -87,6 +87,9 @@ struct KeywordExt : public Keyword
   /* Data members used by the output routines.  */
   int                   _final_index;
 
+  /* The value of the keyword, with option[INTKEYS].  */
+  unsigned long         _intkey;
+
 private:
   unsigned int *        init_selchars_low (const Positions& positions, const unsigned int *alpha_unify, const unsigned int *alpha_inc);
 };

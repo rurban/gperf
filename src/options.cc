@@ -119,6 +119,9 @@ Options::long_usage (FILE * stream)
            "      --ignore-case      Consider upper and lower case ASCII characters as\n"
            "                         equivalent. Note that locale dependent case mappings\n"
            "                         are ignored.\n");
+  fprintf (stream,
+           "      --intkeys          The keywords are decimal or hexadecimal integers,\n"
+           "                         and the generated functions take an unsigned long.\n");
   fprintf (stream, "\n");
   fprintf (stream,
            "Language for the output code:\n");
@@ -719,6 +722,7 @@ static const struct option long_options[] =
 {
   { "output-file", required_argument, NULL, CHAR_MAX + 1 },
   { "ignore-case", no_argument, NULL, CHAR_MAX + 2 },
+  { "intkeys", no_argument, NULL, CHAR_MAX + 6 },
   { "delimiters", required_argument, NULL, 'e' },
   { "struct-type", no_argument, NULL, 't' },
   { "language", required_argument, NULL, 'L' },
@@ -1095,6 +1099,11 @@ There is NO WARRANTY, to the extent permitted by law.\n\
         case CHAR_MAX + 5:      /* Sets the prefix for the constants.  */
           {
             _constants_prefix = /*getopt*/optarg;
+            break;
+          }
+        case CHAR_MAX + 6:      /* Integer keys.  */
+          {
+            _option_word |= INTKEYS;
             break;
           }
         default:

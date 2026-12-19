@@ -1,0 +1,57 @@
+%{
+/* Unicode confusables, as hexadecimal integer keys with a struct type.  */
+#include <stdlib.h>
+#include <string.h>
+%}
+%intkeys
+%struct-type
+struct confusable { unsigned long code; const char *ascii; };
+%%
+0x00022, "''"
+0x00030, "O"
+0x00031, "l"
+0x00049, "l"
+0x0006D, "rn"
+0x001C0, "l"
+0x00391, "A"
+0x0041E, "O"
+0x02010, "-"
+0x0FF10, "O"
+0x1D7CE, "0"
+%%
+static const struct { unsigned long code; const char *ascii; } hits[] =
+{
+  { 0x22, "''" }, { 0x30, "O" }, { 0x31, "l" }, { 0x49, "l" },
+  { 0x6D, "rn" }, { 0x1C0, "l" }, { 0x391, "A" }, { 0x41E, "O" },
+  { 0x2010, "-" }, { 0xFF10, "O" }, { 0x1D7CE, "0" }
+};
+static unsigned long misses[] =
+{
+  0, 0x21, 0x23, 0x32, 0x48, 0x6C, 0x1D7CF, 0x22 + 26, 0x1D7CE + 26,
+  0x100022, 4294967295UL
+};
+int main ()
+{
+  unsigned int i;
+  for (i = 0; i < sizeof (hits) / sizeof (hits[0]); i++)
+    {
+#ifdef CPLUSPLUS_TEST
+      const struct confusable *resword = Perfect_Hash::in_word_set (hits[i].code);
+#else
+      const struct confusable *resword = in_word_set (hits[i].code);
+#endif
+      if (!resword || resword->code != hits[i].code
+          || strcmp (resword->ascii, hits[i].ascii) != 0)
+        exit (1);
+    }
+  for (i = 0; i < sizeof (misses) / sizeof (misses[0]); i++)
+    {
+#ifdef CPLUSPLUS_TEST
+      if (Perfect_Hash::in_word_set (misses[i]))
+#else
+      if (in_word_set (misses[i]))
+#endif
+        exit (1);
+    }
+  return 0;
+}

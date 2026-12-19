@@ -607,6 +607,10 @@ template <class KT>
                     option.set (NOTYPE);
                   else
 
+                  if (is_declaration (line, line_end, lineno, "intkeys"))
+                    option.set (INTKEYS);
+                  else
+
                     {
                       fprintf (stderr, "%s:%u: unrecognized %% directive\n",
                                pretty_input_file_name (), lineno);

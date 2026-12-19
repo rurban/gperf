@@ -31,7 +31,7 @@ GPERF = ../src/gperf
 DIFF = diff -I 'code produced by gperf version' \
   $(if $(filter command,$(origin GPERF)),-I 'Command-line:')
 
-check-local : check-c check-ada check-modula3 check-pascal check-lang-utf8 check-lang-ucs2 check-smtp check-test check-large
+check-local : check-c check-ada check-modula3 check-pascal check-lang-utf8 check-lang-ucs2 check-smtp check-test check-large check-intkeys
 	@true
 
 extracheck : @CHECK_LANG_SYNTAX@
@@ -146,6 +146,30 @@ check-test: check-ada
 check-large:
 	$(GPERF) -m 10 < $(srcdir)/5000.gperf | $(POSTPROCESS_FOR_MINGW) > 5000.out
 	$(DIFF) $(srcdir)/5000.exp 5000.out
+
+# check integer keys
+check-intkeys:
+	@echo "testing integer keys, all items should be found in the set"
+	$(GPERF) < $(srcdir)/intkeys1.gperf | $(POSTPROCESS_FOR_MINGW) > intkeys1.c
+	$(DIFF) $(srcdir)/intkeys1.exp intkeys1.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o intkeys1 intkeys1.c
+	./intkeys1
+	$(GPERF) -K code -C < $(srcdir)/intkeys2.gperf | $(POSTPROCESS_FOR_MINGW) > intkeys2.c
+	$(DIFF) $(srcdir)/intkeys2.exp intkeys2.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o intkeys2 intkeys2.c
+	./intkeys2
+	@echo "testing invalid integer keys"
+	printf '1\n0x1\n' > intkeys-err.gperf
+	if $(GPERF) --intkeys intkeys-err.gperf > /dev/null 2> intkeys-err.out; then exit 1; fi
+	grep "Duplicate keyword '0x1' on line 2" intkeys-err.out
+	printf '1\none\n' > intkeys-err.gperf
+	if $(GPERF) --intkeys intkeys-err.gperf > /dev/null 2> intkeys-err.out; then exit 1; fi
+	grep "Keyword 'one' on line 2 is not" intkeys-err.out
+	printf '1\n4294967296\n' > intkeys-err.gperf
+	if $(GPERF) --intkeys intkeys-err.gperf > /dev/null 2> intkeys-err.out; then exit 1; fi
+	grep "Keyword '4294967296' on line 2 is not" intkeys-err.out
+	if $(GPERF) --intkeys -l < $(srcdir)/intkeys1.gperf > /dev/null 2> intkeys-err.out; then exit 1; fi
+	grep 'Option --compare-lengths cannot be used with --intkeys' intkeys-err.out
 
 # The following validates valid language syntax with different parameters.
 # Works only with gcc and g++, and only on platforms where "gcc -ansi" is
@@ -298,12 +322,31 @@ check-lang-syntax : force
 	$(VALIDATE) C,ANSI-C,C++ -k1,2 tmp-jstest4.gperf -t -P -Q auxstrings
 	sed -e 's,stringpool,auxstrings,g' < $(srcdir)/jstest4.gperf > tmp-jstest4.gperf && \
 	$(VALIDATE) C,ANSI-C,C++ -k1,2 tmp-jstest4.gperf -t -P -Q auxstrings -S 10
+	$(VALIDATE) KR-C,C,ANSI-C,C++ $(srcdir)/intkeys1.gperf
+	$(VALIDATE) KR-C,C,ANSI-C,C++ $(srcdir)/intkeys1.gperf -C
+	$(VALIDATE) KR-C,C,ANSI-C,C++ $(srcdir)/intkeys1.gperf -E
+	$(VALIDATE) KR-C,C,ANSI-C,C++ $(srcdir)/intkeys1.gperf -G
+	$(VALIDATE) KR-C,C,ANSI-C,C++ $(srcdir)/intkeys1.gperf -G -C
+	$(VALIDATE) KR-C,C,ANSI-C,C++ $(srcdir)/intkeys1.gperf -G -E
+	$(VALIDATE) KR-C,C,ANSI-C,C++ $(srcdir)/intkeys1.gperf -W word_list_name -H hash_function_name
+	sed -e 's,in_word_set,lookup_function_name,g' < $(srcdir)/intkeys1.gperf > tmp-intkeys1.gperf && \
+	$(VALIDATE) KR-C,C,ANSI-C,C++ tmp-intkeys1.gperf -N lookup_function_name
+	sed -e 's,Perfect_Hash,class_name,g' < $(srcdir)/intkeys1.gperf > tmp-intkeys1.gperf && \
+	$(VALIDATE) KR-C,C,ANSI-C,C++ tmp-intkeys1.gperf -Z class_name
+	$(VALIDATE) C,ANSI-C,C++ $(srcdir)/intkeys2.gperf -K code
+	$(VALIDATE) C,ANSI-C,C++ $(srcdir)/intkeys2.gperf -K code -C
+	$(VALIDATE) C,ANSI-C,C++ $(srcdir)/intkeys2.gperf -K code -E
+	$(VALIDATE) C,ANSI-C,C++ $(srcdir)/intkeys2.gperf -K code -G
+	$(VALIDATE) C,ANSI-C,C++ $(srcdir)/intkeys2.gperf -K code -G -C
+	$(VALIDATE) C,ANSI-C,C++ $(srcdir)/intkeys2.gperf -K code -G -E
+	$(VALIDATE) C,ANSI-C,C++ $(srcdir)/intkeys2.gperf -K code -F ', 0'
 
 CLEANFILES = \
   *.$(OBJEXT) core *inset.c output.* *.out \
   aout$(EXEEXT) cout$(EXEEXT) lu2out$(EXEEXT) lu8out$(EXEEXT) \
   m3out$(EXEEXT) pout$(EXEEXT) preout$(EXEEXT) smtp.c smtp$(EXEEXT) \
-  *.manifest tmp-* valitest*
+  *.manifest tmp-* valitest* \
+  intkeys1.c intkeys1$(EXEEXT) intkeys2.c intkeys2$(EXEEXT) intkeys-err.*
 
 clean-local :
 	rm -rf *.dSYM
@@ -339,7 +382,8 @@ EXTRA_DIST = \
   jstest2.gperf \
   jstest3.gperf \
   jstest4.gperf \
-  c++.gperf irc.gperf jscript.gperf makeinfo.gperf
+  c++.gperf irc.gperf jscript.gperf makeinfo.gperf \
+  intkeys1.gperf intkeys1.exp intkeys2.gperf intkeys2.exp
 
 .PHONY : check-local extracheck force
 force :

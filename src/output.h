@@ -54,7 +54,10 @@ public:
                                 const unsigned int *alpha_inc,
                                 int total_duplicates,
                                 unsigned int alpha_size,
-                                const int *asso_values);
+                                const int *asso_values,
+                                unsigned long intkey_min,
+                                unsigned long intkey_div,
+                                unsigned long intkey_mod);
 
   /* Generates the hash function and the key word recognizer function.  */
   void                  output ();
@@ -108,6 +111,12 @@ private:
   /* Generates C code for the lookup function.  */
   void                  output_lookup_function () const;
 
+  /* With option[INTKEYS]: the hash function, the keyword table, and the
+     lookup function.  */
+  void                  output_intkey_hash_function () const;
+  void                  output_intkey_keyword_table () const;
+  void                  output_intkey_lookup_function () const;
+
   /* Linked list of keywords.  */
   KeywordExt_List *     _head;
 
@@ -153,6 +162,12 @@ private:
   unsigned int const    _alpha_size;
   /* Value associated with each character. */
   const int * const     _asso_values;
+  /* With option[INTKEYS], the hash function is
+     ((key - _intkey_min) / _intkey_div) % _intkey_mod,
+     without the modulo if _intkey_mod is 0.  */
+  unsigned long const   _intkey_min;
+  unsigned long const   _intkey_div;
+  unsigned long const   _intkey_mod;
 };
 
 #endif

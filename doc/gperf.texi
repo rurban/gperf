@@ -494,6 +494,11 @@ Consider upper and lower case ASCII characters as equivalent.  The string
 comparison will use a case insignificant character comparison.  Note that
 locale dependent case mappings are ignored.
 
+@item %intkeys
+@cindex @samp{%intkeys}
+The keywords are decimal or hexadecimal integers.  This is the same as the
+option @samp{--intkeys}; see there.
+
 @item %language=@var{language-name}
 @cindex @samp{%language}
 Instructs @code{gperf} to generate code in the language specified by the
@@ -719,6 +724,9 @@ string quotation marks, or as a string enclosed in double-quotes, in
 C syntax, possibly with backslash escapes like @code{\"} or @code{\234}
 or @code{\xa8}.  In either case, it must start right at the beginning
 of the line, without leading whitespace.
+With the option @samp{--intkeys} (or, equivalently, the @samp{%intkeys}
+declaration), the keyword is instead a decimal integer, or a hexadecimal
+integer starting with @samp{0x}.
 In this context, a ``field'' is considered to extend up to, but
 not include, the first blank, comma, or newline.  Here is a simple
 example taken from a partial list of C reserved words:
@@ -1036,6 +1044,40 @@ of the lowercase ASCII letter @samp{i} is the non-ASCII character
 @samp{capital i with dot above}.)  For this case, it is better to apply
 an uppercase or lowercase conversion on the string before passing it to
 the @code{gperf} generated function.
+
+@item --intkeys
+@cindex Integer keys
+The keywords are integers instead of strings: decimal numbers, or
+hexadecimal numbers starting with @samp{0x}, between 0 and 4294967295.
+The generated hash function and lookup function then take the key as an
+@code{unsigned long}, instead of a string and its length:
+
+@example
+unsigned int hash (unsigned long key);
+const @var{type} *in_word_set (unsigned long num);
+@end example
+
+Without the @samp{-t} option (or, equivalently, the @samp{%struct-type}
+declaration), the keyword table holds the keys in the smallest of
+@code{unsigned char}, @code{unsigned short} and @code{unsigned long},
+that can hold all of them, and the lookup function returns a pointer to
+the found key.  With the @samp{-t} option, the first field of the
+@code{struct} must be of an integer type.
+
+The hash function is @code{((key - @var{min}) / @var{d}) % @var{m}},
+where @var{min} is the smallest key, @var{d} the greatest common divisor
+of the distances between the keys, and @var{m} the smallest table size,
+that maps all keys to different slots.  This is a perfect hash function
+for keys with a regular distance, such as @code{100, 200, 300}, and often
+for groups of nearby keys, such as HTTP status codes or Unicode code
+points.  For keys that are too sparse for a table of at most 16 times the
+number of keys, or 1024 entries, @code{gperf} reports an error.
+
+Duplicate keys are not allowed.  The options @samp{--ignore-case},
+@samp{--seven-bit}, @samp{--compare-lengths}, @samp{--compare-strncmp},
+@samp{--null-strings}, @samp{--pic}, @samp{--switch} and
+@samp{--key-positions} cannot be used with integer keys.  The options
+for the search of a hash function for strings have no effect.
 @end table
 
 @node Output Language
