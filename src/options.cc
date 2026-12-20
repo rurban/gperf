@@ -201,6 +201,10 @@ Options::long_usage (FILE * stream)
            "                         Prevents the transfer of the type declaration to the\n"
            "                         output file. Use this option if the type is already\n"
            "                         defined elsewhere.\n");
+  fprintf (stream,
+           "      --omit-lookup-function\n"
+           "                         Generate only the hash function, no lookup function\n"
+           "                         and no keyword table (only with --chm, --chm3).\n");
   fprintf (stream, "\n");
   fprintf (stream,
            "Algorithms employed by gperf:\n");
@@ -789,6 +793,7 @@ static const struct option long_options[] =
   { "chm3", no_argument, NULL, CHAR_MAX + 7 },
   { "bdz", no_argument, NULL, CHAR_MAX + 8 },
   { "allow-hash-fudging", no_argument, NULL, CHAR_MAX + 9 },
+  { "omit-lookup-function", no_argument, NULL, CHAR_MAX + 11 },
   { "help", no_argument, NULL, 'h' },
   { "version", no_argument, NULL, 'v' },
   { "debug", no_argument, NULL, 'd' },
@@ -1192,6 +1197,11 @@ There is NO WARRANTY, to the extent permitted by law.\n\
         case CHAR_MAX + 10:     /* Integer keys.  */
           {
             _option_word |= INTKEYS;
+            break;
+          }
+        case CHAR_MAX + 11:     /* No lookup function, only the hash function.  */
+          {
+            _option_word |= NOLOOKUP;
             break;
           }
         default:

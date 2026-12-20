@@ -126,7 +126,13 @@ enum Option_Type
   /* --- Input file interpretation --- */
 
   /* The keywords are decimal or hexadecimal integers.  */
-  INTKEYS      = 1 << 26
+  INTKEYS      = 1 << 26,
+
+  /* --- Output file generation --- */
+
+  /* Generate no lookup function and no keyword table, only the hash
+     function.  */
+  NOLOOKUP     = 1 << 27
 };
 
 /* Class manager for gperf program Options.  */

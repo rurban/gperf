@@ -82,6 +82,9 @@ Details in the output code:
                          Prevents the transfer of the type declaration to the
                          output file. Use this option if the type is already
                          defined elsewhere.
+      --omit-lookup-function
+                         Generate only the hash function, no lookup function
+                         and no keyword table (only with --chm, --chm3).
 
 Algorithms employed by gperf:
   -S, --switch=COUNT     Causes the generated C code to use a switch

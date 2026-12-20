@@ -607,6 +607,11 @@ template <class KT>
                     option.set (NOTYPE);
                   else
 
+                  if (is_declaration (line, line_end, lineno,
+                                      "omit-lookup-function"))
+                    option.set (NOLOOKUP);
+                  else
+
                   if (is_declaration (line, line_end, lineno, "intkeys"))
                     option.set (INTKEYS);
                   else

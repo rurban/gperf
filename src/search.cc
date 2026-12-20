@@ -1934,6 +1934,14 @@ Search::add_hash_body (const char *fmt, ...)
 void
 Search::optimize ()
 {
+  /* Only an order preserving MPH returns the index of the keyword, for
+     use with the caller's own keyword array.  */
+  if (option[NOLOOKUP] && !(option[CHM_ALGO] || option[CHM3_ALGO]))
+    {
+      fprintf (stderr, "--omit-lookup-function needs --chm or --chm3.\n");
+      exit (1);
+    }
+
   /* Preparations.  */
   prepare ();
 

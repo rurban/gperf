@@ -46,7 +46,8 @@ check-c: test.$(OBJEXT)
 	./cout -v < $(srcdir)/c.gperf | LC_ALL=C tr -d '\r' > c.out
 	$(DIFF) $(srcdir)/c.exp c.out
 
-check-chm: check-c-chm check-languages-chm check-languages-chm3 check-mph-dup
+check-chm: check-c-chm check-languages-chm check-languages-chm3 \
+  check-mph-dup check-hash-only
 check-bdz: check-c-bdz check-languages-bdz
 
 check-c-chm: test.$(OBJEXT)
@@ -54,6 +55,7 @@ check-c-chm: test.$(OBJEXT)
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o cout2 c2.c test.$(OBJEXT)
 	@echo "testing C reserved words with chm, all items should be found in the set"
 	./cout2 $(srcdir)/c.gperf
+
 # The keywords of the permut tests need -D with the default algorithm.
 # The MPH algorithms ignore -D.
 check-mph-dup: test.$(OBJEXT)
@@ -66,6 +68,24 @@ check-mph-dup: test.$(OBJEXT)
 	    ./mphdup mphdup.txt || exit 1; \
 	  done; \
 	done
+
+# With --omit-lookup-function, only the hash function is generated.  It
+# returns the index of the keyword in the input, for the test program's own
+# keyword array.
+check-hash-only:
+	@echo "testing the hash function without lookup function, in C and C++"
+	(echo '%omit-lookup-function'; echo '%%'; cat $(srcdir)/c.gperf) > tmp-hashonly.gperf
+	$(GPERF) --chm -I tmp-hashonly.gperf > hashonly.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o hashonly hashonly.c $(srcdir)/test-hash.c
+	./hashonly $(srcdir)/c.gperf
+	$(GPERF) --chm3 -I -L C++ --omit-lookup-function $(srcdir)/c.gperf > hashonly.cc
+	$(CXX) $(CXXFLAGS) $(CPPFLAGS) $(LDFLAGS) -o hashonly-cxx hashonly.cc $(srcdir)/test-hash.cc
+	./hashonly-cxx $(srcdir)/c.gperf
+	@echo "testing that --omit-lookup-function needs --chm or --chm3"
+	if $(GPERF) tmp-hashonly.gperf > /dev/null 2> hashonly-err.out; then exit 1; fi
+	grep -- '--omit-lookup-function needs --chm or --chm3' hashonly-err.out
+	if $(GPERF) --bdz --omit-lookup-function $(srcdir)/c.gperf > /dev/null 2> hashonly-err.out; then exit 1; fi
+	grep -- '--omit-lookup-function needs --chm or --chm3' hashonly-err.out
 
 check-c-bdz: test.$(OBJEXT)
 	$(GPERF) --bdz -I < $(srcdir)/c.gperf > c4.c
@@ -422,13 +442,15 @@ CLEANFILES = \
   aout$(EXEEXT) lu2out$(EXEEXT) lu8out$(EXEEXT) \
   m3out$(EXEEXT) pout$(EXEEXT) preout$(EXEEXT) smtp.c smtp$(EXEEXT) \
   *.manifest tmp-* valitest* \
-  intkeys1.c intkeys1$(EXEEXT) intkeys2.c intkeys2$(EXEEXT) intkeys-err.*
+  intkeys1.c intkeys1$(EXEEXT) intkeys2.c intkeys2$(EXEEXT) intkeys-err.* \
+  hashonly.c hashonly.cc hashonly$(EXEEXT) hashonly-cxx$(EXEEXT) \
+  hashonly-err.out
 
 clean-local :
 	rm -rf *.dSYM
 
 EXTRA_DIST = \
-    test.c test1.c \
+    test.c test1.c test-hash.c test-hash.cc \
   c.gperf c.exp \
   ada.gperf ada-res.exp adadefs.gperf ada-pred.exp \
   modula3.gperf modula.exp \

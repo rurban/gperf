@@ -812,17 +812,24 @@ Output::output_asso_values_ref (int pos) const
 void
 Output::output_hash_function () const
 {
+  /* Without a lookup function (%omit-lookup-function), the hash function
+     is the external interface: neither inline nor static.  */
+  bool is_interface = option[NOLOOKUP];
+
   /* Output the function's head.  */
-  if (option[CPLUSPLUS])
-    printf ("inline ");
-  else if (option[KRC] | option[C] | option[ANSIC])
-    printf ("#ifdef __GNUC__\n"
-            "__inline\n"
-            "#else\n"
-            "#ifdef __cplusplus\n"
-            "inline\n"
-            "#endif\n"
-            "#endif\n");
+  if (!is_interface)
+    {
+      if (option[CPLUSPLUS])
+        printf ("inline ");
+      else if (option[KRC] | option[C] | option[ANSIC])
+        printf ("#ifdef __GNUC__\n"
+                "__inline\n"
+                "#else\n"
+                "#ifdef __cplusplus\n"
+                "inline\n"
+                "#endif\n"
+                "#endif\n");
+    }
 
   /* Does the function use the 'str' argument?  */
   bool uses_str = (_key_positions.get_size() > 0);
@@ -836,7 +843,7 @@ Output::output_hash_function () const
     /* Pacify lint.  */
     printf ("/*ARGSUSED*/\n");
 
-  if (option[KRC] | option[C] | option[ANSIC])
+  if ((option[KRC] | option[C] | option[ANSIC]) && !is_interface)
     printf ("static ");
   printf ("unsigned int\n");
   if (option[CPLUSPLUS])
@@ -2480,6 +2487,15 @@ Output::output ()
             "\n",
             option.get_class_name (), option.get_hash_name (),
             const_for_struct, _return_type, option.get_function_name ());
+  else if (option[CPLUSPLUS] && option[NOLOOKUP])
+    /* Without a lookup function, the hash function is the interface.  */
+    printf ("class %s\n"
+            "{\n"
+            "public:\n"
+            "  static unsigned int %s (const char *str, size_t len);\n"
+            "};\n"
+            "\n",
+            option.get_class_name (), option.get_hash_name ());
   else if (option[CPLUSPLUS])
     printf ("class %s\n"
             "{\n"
@@ -2503,12 +2519,17 @@ Output::output ()
     {
       output_hash_function ();
 
-      if (option[SHAREDLIB] && (option[GLOBAL] || option[TYPE]))
-        output_lookup_pools ();
-      if (option[GLOBAL])
-        output_lookup_tables ();
+      /* With %omit-lookup-function, the caller has its own keyword
+         array.  */
+      if (!option[NOLOOKUP])
+        {
+          if (option[SHAREDLIB] && (option[GLOBAL] || option[TYPE]))
+            output_lookup_pools ();
+          if (option[GLOBAL])
+            output_lookup_tables ();
 
-      output_lookup_function ();
+          output_lookup_function ();
+        }
     }
 
   if (_verbatim_code < _verbatim_code_end)

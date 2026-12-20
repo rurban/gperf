@@ -6,6 +6,9 @@ New in 3.4:
 * New options --chm, --chm3, --bdz and declarations %chm, %chm3, %bdz:
   minimal perfect hash functions of large keyword sets, created in linear
   time.  CHM and CHM3 are order preserving.
+* New option --omit-lookup-function and declaration %omit-lookup-function:
+  with --chm or --chm3, generate only the hash function, which returns the
+  index of the keyword in the input, for use with your own keyword array.
 
 New in 3.3:
 
