@@ -1,3 +1,10 @@
+2026-12-20  Bruno Haible  <bruno@clisp.org>
+
+	Customize Emacs for this package's source code.
+	Reported by Reini Urban in
+	<https://lists.gnu.org/archive/html/bug-gperf/2026-12/msg00004.html>.
+	* src/.dir-locals.el: New file.
+
 2026-02-17  Bruno Haible  <bruno@clisp.org>
 
 	doc: Tweak printed output.
