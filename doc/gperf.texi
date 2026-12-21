@@ -816,8 +816,8 @@ functions
 Several options control how the generated C code appears on the standard 
 output.  Two C functions are generated.  They are called @code{hash} and 
 @code{in_word_set}, although you may modify their names with a command-line 
-option.  Both functions require two arguments, a string, @code{char *} 
-@var{str}, and a length parameter, @code{int} @var{len}.  Their default 
+option.  Both functions require two arguments, a string, @code{const char *}
+@var{str}, and a length parameter, @code{size_t} @var{len}.  Their default
 function prototypes are as follows:
 
 @deftypefun {unsigned int} hash (const char * @var{str}, size_t @var{len})

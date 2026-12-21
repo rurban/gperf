@@ -1,3 +1,11 @@
+2026-12-21  Reini Urban  <reini.urban@gmail.com>
+
+	doc: Fix the argument types of hash and in_word_set.
+	They take a 'const char *' and a 'size_t', as the prototypes below
+	already say.
+	* doc/gperf.texi (Output Format): Fix the argument types of hash
+	and in_word_set.
+
 2026-12-20  Bruno Haible  <bruno@clisp.org>
 
 	Customize Emacs for this package's source code.
