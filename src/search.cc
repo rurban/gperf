@@ -2297,9 +2297,35 @@ Search::add_hash_body (const char *fmt, ...)
   _hash_body_length += length;
 }
 
+/* From this number of keywords on, CHM is the default algorithm: the
+   default algorithm needs seconds to minutes there, and its tables
+   become sparse.  CHM has the fastest lookups of the MPH algorithms.  */
+#define MPH_DEFAULT_MIN_KEYWORDS 10000
+
 void
 Search::optimize ()
 {
+  /* Use CHM for large keyword sets, unless an algorithm was chosen or
+     options were given that only the default algorithm supports.  */
+  if (!option.is_mph_algo ()
+      && !option[CLASSIC] && !option[INTKEYS] && !option[SWITCH]
+      && !option[UPPERLOWER] && !option[SEVENBIT] && !option[KRC]
+      && !option[NOLENGTH] && !option.get_initial_asso_value ()
+      && !option.get_asso_iterations ()
+      && option.get_size_multiple () == 1.0f)
+    {
+      unsigned int count = 0;
+      for (KeywordExt_List *temp = _head;
+           temp && count < MPH_DEFAULT_MIN_KEYWORDS; temp = temp->rest ())
+        count++;
+      if (count >= MPH_DEFAULT_MIN_KEYWORDS)
+        {
+          option.set (CHM_ALGO);
+          if (option[DUP])
+            option.unset (DUP);
+        }
+    }
+
   /* Only an order preserving MPH returns the index of the keyword, for
      use with the caller's own keyword array.  */
   if (option[NOLOOKUP] && !(option[CHM_ALGO] || option[CHM3_ALGO]))

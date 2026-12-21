@@ -47,7 +47,7 @@ check-c: test.$(OBJEXT)
 	$(DIFF) $(srcdir)/c.exp c.out
 
 check-chm: check-c-chm check-languages-chm check-languages-chm3 \
-  check-mph-dup check-hash-only
+  check-mph-dup check-hash-only check-mph-default
 check-bdz: check-c-bdz check-languages-bdz
 
 check-c-chm: test.$(OBJEXT)
@@ -68,6 +68,21 @@ check-mph-dup: test.$(OBJEXT)
 	    ./mphdup mphdup.txt || exit 1; \
 	  done; \
 	done
+
+# From 10000 keywords on, --chm is the default.
+check-mph-default: test.$(OBJEXT)
+	@echo "testing that --chm is the default for 10000 keywords"
+	awk 'BEGIN { for (i = 0; i < 10000; i++) printf "key%d\n", i * 7 }' > mphdefault.txt
+	$(GPERF) -I mphdefault.txt > mphdefault.c
+	grep 'static const .* g\[' mphdefault.c
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o mphdefault mphdefault.c test.$(OBJEXT)
+	./mphdefault mphdefault.txt
+	@echo "testing that --classic and %classic exclude the MPH algorithms"
+	if $(GPERF) --classic --chm3 mphdefault.txt > /dev/null 2> mphdefault.err; then exit 1; fi
+	grep 'another algorithm already selected' mphdefault.err
+	(echo '%classic'; echo '%%'; cat $(srcdir)/c.gperf) > mphdefault.gperf
+	if $(GPERF) --chm mphdefault.gperf > /dev/null 2> mphdefault.err; then exit 1; fi
+	grep 'classic illegal with MPH algos' mphdefault.err
 
 # With --omit-lookup-function, only the hash function is generated.  It
 # returns the index of the keyword in the input, for the test program's own
@@ -439,6 +454,8 @@ CLEANFILES = \
   *.$(OBJEXT) core *inset.c output.* *.out \
   lout*$(EXEEXT) languages*.c c2.c c4.c cout*$(EXEEXT) \
   mphdup.txt mphdup.c mphdup$(EXEEXT) \
+  mphdefault.txt mphdefault.c mphdefault.err mphdefault.gperf \
+  mphdefault$(EXEEXT) \
   aout$(EXEEXT) lu2out$(EXEEXT) lu8out$(EXEEXT) \
   m3out$(EXEEXT) pout$(EXEEXT) preout$(EXEEXT) smtp.c smtp$(EXEEXT) \
   *.manifest tmp-* valitest* \

@@ -132,7 +132,12 @@ enum Option_Type
 
   /* Generate no lookup function and no keyword table, only the hash
      function.  */
-  NOLOOKUP     = 1 << 27
+  NOLOOKUP     = 1 << 27,
+
+  /* --- Algorithm employed by gperf --- */
+
+  /* Use the default algorithm also for large keyword sets.  */
+  CLASSIC      = 1 << 28
 };
 
 /* Class manager for gperf program Options.  */

@@ -628,6 +628,10 @@ template <class KT>
                     option.set (BDZ_ALGO);
                   else
 
+                  if (is_declaration (line, line_end, lineno, "classic"))
+                    option.set (CLASSIC);
+                  else
+
                     {
                       fprintf (stderr, "%s:%u: unrecognized %% directive\n",
                                pretty_input_file_name (), lineno);
@@ -778,6 +782,12 @@ template <class KT>
     /* Check incompatible options and declarations.  */
     if (option.is_mph_algo ())
       {
+        if (option[CLASSIC])
+          {
+            fprintf (stderr, "%s illegal with MPH algos.\n", "classic");
+            option.short_usage (stderr);
+            exit (1);
+          }
         if (option[UPPERLOWER])
           {
             fprintf (stderr, "%s illegal with MPH algos.\n", "ignore-case");

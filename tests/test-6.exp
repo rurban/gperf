@@ -106,6 +106,8 @@ Algorithms employed by gperf:
                          optimal minimal perfect hashes (MPH)
                          and can efficiently deal with huge input, with best-known
                          code sizes.
+      --classic          Use the classic algorithm of gperf also for 10000
+                         keywords or more, where --chm is the default.
       --allow-hash-fudging
                          Fudge the hashes a bit if needed for chm, chm3 and bdz.
 

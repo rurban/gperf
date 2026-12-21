@@ -273,9 +273,10 @@ additional memory overhead and exhibit poor worst case performance.
 @cindex MPH
 @emph{Minimal perfect hash functions} provide an optimal solution for
 a particular class of static search sets. gperf produces minimal
-perfect hash functions (@emph{MPH}'s) only with the options
-@samp{--chm}, @samp{--chm3} or @samp{--bdz}.  A minimal perfect hash
-function is defined by two properties:
+perfect hash functions (@emph{MPH}'s) with the options @samp{--chm},
+@samp{--chm3} or @samp{--bdz}, and by default for 10000 keywords or more
+(with @samp{--chm}, unless @samp{--classic} is given).  A minimal
+perfect hash function is defined by two properties:
 
 @itemize @bullet
 @item 
@@ -716,6 +717,12 @@ trades size over speed.
 Uses the BDZ algorithm to create slower non-order preserving,
 optimal minimal perfect hashes, which can efficiently deal with huge
 input, with best-known code sizes.
+
+@item %classic
+@cindex @samp{%classic}
+Uses the default algorithm of @code{gperf} also for 10000 keywords or
+more, where @samp{--chm} is the default.  This is equivalent to the
+option @samp{--classic}.
 
 @item %omit-struct-type
 @cindex @samp{%omit-struct-type}
@@ -1452,6 +1459,18 @@ approximately 1.95 bits per key.
 The only other valid algorithm options are @samp{--random},
 @samp{--allow-hash-fudging}, and the @samp{--size-multiple FACTOR}.
 See @url{http://cmph.sourceforge.net/bdz.html}
+
+@item --classic
+@cindex Classic algorithm
+Use the default algorithm of @code{gperf} also for 10000 keywords or more.
+For such large keyword sets, @code{gperf} uses @samp{--chm} by default,
+because the default algorithm needs seconds to minutes there, and creates
+a sparse table that is slower to look up.  It does
+so only if none of @samp{--chm}, @samp{--chm3}, @samp{--bdz},
+@samp{--intkeys}, @samp{--switch}, @samp{--ignore-case},
+@samp{--seven-bit}, @samp{-L KR-C}, @samp{--no-strlen},
+@samp{--initial-asso}, @samp{--multiple-iterations} or
+@samp{--size-multiple} is given.
 
 @item --allow-hash-fudging
 With chm, chm3 and bdz allow for slightly slower hashes to find

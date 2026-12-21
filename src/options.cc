@@ -232,6 +232,9 @@ Options::long_usage (FILE * stream)
            "                         and can efficiently deal with huge input, with best-known\n"
            "                         code sizes.\n");
   fprintf (stream,
+           "      --classic          Use the classic algorithm of gperf also for 10000\n"
+           "                         keywords or more, where --chm is the default.\n");
+  fprintf (stream,
            "      --allow-hash-fudging\n"
            "                         Fudge the hashes a bit if needed for chm, chm3 and bdz.\n\n");
   fprintf (stream,
@@ -794,6 +797,7 @@ static const struct option long_options[] =
   { "bdz", no_argument, NULL, CHAR_MAX + 8 },
   { "allow-hash-fudging", no_argument, NULL, CHAR_MAX + 9 },
   { "omit-lookup-function", no_argument, NULL, CHAR_MAX + 11 },
+  { "classic", no_argument, NULL, CHAR_MAX + 12 },
   { "help", no_argument, NULL, 'h' },
   { "version", no_argument, NULL, 'v' },
   { "debug", no_argument, NULL, 'd' },
@@ -1137,7 +1141,7 @@ There is NO WARRANTY, to the extent permitted by law.\n\
           }
         case CHAR_MAX + 6:      /* Sets CHM_ALGO.  */
           {
-            if (_option_word & (SWITCH|CHM3_ALGO|BDZ_ALGO))
+            if (_option_word & (SWITCH|CHM3_ALGO|BDZ_ALGO|CLASSIC))
               {
                 fprintf (stderr, "Invalid --%s, another algorithm already selected.\n", "chm");
                 short_usage (stderr);
@@ -1155,7 +1159,7 @@ There is NO WARRANTY, to the extent permitted by law.\n\
           }
         case CHAR_MAX + 7:      /* Sets CHM3_ALGO.  */
           {
-            if (_option_word & (SWITCH|CHM_ALGO|BDZ_ALGO))
+            if (_option_word & (SWITCH|CHM_ALGO|BDZ_ALGO|CLASSIC))
               {
                 fprintf (stderr, "Invalid --%s, another algorithm already selected.\n", "chm3");
                 short_usage (stderr);
@@ -1173,7 +1177,7 @@ There is NO WARRANTY, to the extent permitted by law.\n\
           }
         case CHAR_MAX + 8:      /* Sets BDZ_ALGO.  */
           {
-            if (_option_word & (SWITCH|CHM_ALGO|CHM3_ALGO))
+            if (_option_word & (SWITCH|CHM_ALGO|CHM3_ALGO|CLASSIC))
               {
                 fprintf (stderr, "Invalid --%s, another algorithm already selected.\n", "bdz");
                 short_usage (stderr);
@@ -1202,6 +1206,17 @@ There is NO WARRANTY, to the extent permitted by law.\n\
         case CHAR_MAX + 11:     /* No lookup function, only the hash function.  */
           {
             _option_word |= NOLOOKUP;
+            break;
+          }
+        case CHAR_MAX + 12:     /* Sets CLASSIC.  */
+          {
+            if (_option_word & (CHM_ALGO|CHM3_ALGO|BDZ_ALGO))
+              {
+                fprintf (stderr, "Invalid --%s, another algorithm already selected.\n", "classic");
+                short_usage (stderr);
+                exit (1);
+              }
+            _option_word |= CLASSIC;
             break;
           }
         default:

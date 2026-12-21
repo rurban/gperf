@@ -7,6 +7,10 @@ New in 3.4:
   minimal perfect hash functions of large keyword sets, created in linear
   time.  CHM and CHM3 are order preserving.  Like the default algorithm,
   their hash functions read only the bytes at selected positions.
+* For 10000 keywords or more, gperf now uses --chm by default, unless
+  options are given that only the classic algorithm supports.  The new
+  option --classic and declaration %classic select the classic algorithm
+  also for these keyword sets.
 * New option --omit-lookup-function and declaration %omit-lookup-function:
   with --chm or --chm3, generate only the hash function, which returns the
   index of the keyword in the input, for use with your own keyword array.
