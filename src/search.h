@@ -115,8 +115,15 @@ public:
 
   /* For MPH.  */
   void                  seed_hash ();
+  /* Finds the byte positions that the MPH hash functions read.  */
+  void                  find_mph_positions ();
   uint32_t              compute_hash (char const* key, uint32_t len,
                                       uint32_t mult, uint32_t seed) const;
+  /* Emits the code computing the COUNT hashes h[] into the MPH hash
+     function, the same computation as compute_hash.  */
+  void                  add_hash_mixing (unsigned int count,
+                                         const uint32_t *mult,
+                                         const uint32_t *seed);
 
   /* Linked list of keywords.  */
   KeywordExt_List *     _head;

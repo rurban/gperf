@@ -2386,7 +2386,9 @@ Output::output ()
   printf (" code produced by gperf version %s */\n", version_string);
   option.print_options ();
   printf ("\n");
-  if (!option[POSITIONS] && !option.is_mph_algo () && !option[INTKEYS])
+  if (option.is_mph_algo ()
+      ? !_key_positions.is_useall ()
+      : !option[POSITIONS] && !option[INTKEYS])
     {
       printf ("/* Computed positions: -k'");
       _key_positions.print();

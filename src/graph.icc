@@ -182,18 +182,7 @@ SIZED (Graph)::print_hash_values (Search *searcher) const
 {
   uint32_t j;
 
-  searcher->add_hash_body ("  const unsigned char *k = (const unsigned char *) str;\n");
-  searcher->add_hash_body ("  const unsigned char *end = k + len;\n");
-  searcher->add_hash_body ("  uint32_t h[%d] = {", GRAPH_SIZE);
-  for (j = 0; j < GRAPH_SIZE; ++j)
-    searcher->add_hash_body ("%sUINT32_C(0x%08" PRIx32 ")",
-                             j ? ", " : " ", seed[j]);
-  searcher->add_hash_body (" };\n\n");
-  searcher->add_hash_body ("  for (; k < end; k++)\n    {\n");
-  for (j = 0; j < GRAPH_SIZE; ++j)
-    searcher->add_hash_body ("      h[%u] = h[%u] * %" PRIu32 " + *k;\n",
-                             j, j, mult[j]);
-  searcher->add_hash_body ("    }\n");
+  searcher->add_hash_mixing (GRAPH_SIZE, mult, seed);
   for (j = 0; j < GRAPH_SIZE; ++j)
     searcher->add_hash_body ("  h[%u] = h[%u] %% %" PRIu32 ";\n",
                              j, j, modulus ());

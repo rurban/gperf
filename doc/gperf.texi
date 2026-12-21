@@ -288,8 +288,11 @@ enough for the keyword set, and @emph{no larger}.  This is the
 ``minimal'' property.
 @end itemize
 
-The MPH hash functions compute 2 or 3 multiply-and-add hashes over all
-bytes of the key and look the results up in a table.  The generated code
+The MPH hash functions compute 2 or 3 multiply-and-add hashes over the
+length and some bytes of the key, and look the results up in a table.
+Like the default algorithm, @code{gperf} selects the byte positions, so
+that they tell all keywords apart (option @samp{-k}, @pxref{Algorithmic
+Details}).  The generated code
 includes @code{<stdint.h>}, i.e.@: it needs a C99 or C++11 compiler.
 
 For most applications it is far easier to generate @emph{perfect} hash
@@ -1477,7 +1480,11 @@ referenced in the hash function.
 This option is not normally needed since version 2.8 of @code{gperf};
 the default byte positions are computed depending on the keyword set,
 through a search that minimizes the number of byte positions.
-The MPH algorithms ignore this option, they hash all bytes.
+The MPH algorithms also hash only the length and the bytes at a set of
+positions that tells all keywords apart.  They start with the positions
+given by this option and add more positions where needed.  With
+@samp{-k '*'}, or if no set of positions up to 255 tells all keywords
+apart, they hash all bytes.
 
 @item -D
 @itemx --duplicates

@@ -35,6 +35,7 @@
 #include "gl_hash_map.h"
 #include <assert.h> /* defines assert() */
 #include <stdarg.h> /* declares va_start() etc. */
+#include <inttypes.h> /* defines PRIu32, PRIx32 */
 #include "options.h"
 #include "arraylist.h"
 #include "hash-table.h"
@@ -1602,17 +1603,382 @@ void Search::seed_hash ()
     srand (attempt++);
 }
 
-/* A multiply-and-add hash function in uint32_t arithmetic.  The MPH
-   generators emit the same computation into the generated code.  */
+/* A set of 64-bit values, with open addressing, for find_mph_positions.
+   It maps each value to the number of the insertion that added it.
+   Clearing it is cheap: the slots are marked with a generation number.  */
+class Pair_Set
+{
+public:
+  Pair_Set (uint32_t max_size)
+  {
+    _capacity = 16;
+    while (_capacity < 2 * (size_t) max_size)
+      _capacity *= 2;
+    _keys = new uint64_t[_capacity];
+    _ids = new uint32_t[_capacity];
+    _generations = new uint32_t[_capacity]();
+    _generation = 0;
+    clear (max_size);
+  }
+  ~Pair_Set ()
+  {
+    delete[] _keys;
+    delete[] _ids;
+    delete[] _generations;
+  }
+  /* Empties the set, for at most MAX_SIZE insertions.  */
+  void clear (uint32_t max_size)
+  {
+    size_t used = 16;
+    while (used < 2 * (size_t) max_size)
+      used *= 2;
+    _mask = used - 1;
+    _size = 0;
+    if (++_generation == 0)
+      {
+        memset (_generations, 0, _capacity * sizeof (uint32_t));
+        _generation = 1;
+      }
+  }
+  /* Inserts KEY, unless it is already present.  Returns its number, and
+     sets *ADDED to whether it was added.  */
+  uint32_t insert (uint64_t key, bool *added = NULL)
+  {
+    size_t i = (size_t) ((key * UINT64_C (0x9e3779b97f4a7c15)) >> 32) & _mask;
+    while (_generations[i] == _generation)
+      {
+        if (_keys[i] == key)
+          {
+            if (added)
+              *added = false;
+            return _ids[i];
+          }
+        i = (i + 1) & _mask;
+      }
+    if (added)
+      *added = true;
+    _generations[i] = _generation;
+    _keys[i] = key;
+    _ids[i] = _size;
+    return _size++;
+  }
+  uint32_t size () const { return _size; }
+private:
+  size_t _capacity;
+  size_t _mask;
+  uint32_t _size;
+  uint32_t _generation;
+  uint64_t *_keys;
+  uint32_t *_ids;
+  uint32_t *_generations;
+};
+
+/* The partition of the keywords into classes of keywords that the
+   length and the bytes at some positions don't separate yet, for
+   find_mph_positions.  Only the keywords in classes with more than one
+   member are kept on the active list, and only their classes are
+   numbered, from 0 to _nclasses - 1.  */
+class Mph_Classes
+{
+public:
+  Mph_Classes (const char * const *keys, const uint32_t *keylens,
+               uint32_t n, uint32_t max_key_len)
+    : _keys (keys), _keylens (keylens), _cls (new uint32_t[n]),
+      _class_size (new uint32_t[n]), _class_id (new uint32_t[n]),
+      _active (new uint32_t[n]), _nactive (n), _nclasses (max_key_len + 1),
+      _pairs (n), _bitmap (new uint64_t[BITMAP_BITS / 64]())
+  {
+    /* Start with one class per length.  */
+    for (uint32_t i = 0; i < n; i++)
+      {
+        _cls[i] = keylens[i];
+        _active[i] = i;
+      }
+    split (NO_POS);
+  }
+  ~Mph_Classes ()
+  {
+    delete[] _cls;
+    delete[] _class_size;
+    delete[] _class_id;
+    delete[] _active;
+    delete[] _bitmap;
+  }
+  /* Returns the number of active keywords.  */
+  uint32_t active () const { return _nactive; }
+  /* Returns the number of active keywords that are not alone in their
+     class, if the classes were split by the byte at POS.  With many
+     active keywords, this is estimated on every STEP-th of them, which
+     is good enough for comparing positions.  */
+  uint32_t unseparated (int pos)
+  {
+    uint32_t step = _nactive / SAMPLE + 1;
+    uint32_t count = (_nactive + step - 1) / step;
+    uint32_t distinct = 0;
+    if (pos == NO_POS && step == 1)
+      return _nactive - _nclasses;
+    if ((uint64_t) _nclasses * 257 <= BITMAP_BITS)
+      {
+        /* Few classes: mark the pairs in a bitmap.  */
+        for (uint32_t a = 0; a < _nactive; a += step)
+          {
+            uint32_t i = _active[a];
+            size_t bit = (size_t) _cls[i] * 257
+                         + (pos == NO_POS ? 0 : byte (i, pos));
+            uint64_t mask = (uint64_t) 1 << (bit & 63);
+            if (!(_bitmap[bit >> 6] & mask))
+              {
+                _bitmap[bit >> 6] |= mask;
+                distinct++;
+              }
+          }
+        memset (_bitmap, 0, ((size_t) _nclasses * 257 + 63) / 64 * 8);
+      }
+    else
+      {
+        _pairs.clear (count);
+        for (uint32_t a = 0; a < _nactive; a += step)
+          _pairs.insert (pair (_active[a], pos));
+        distinct = _pairs.size ();
+      }
+    return count - distinct;
+  }
+  /* Splits the classes by the byte at POS, and removes the keywords that
+     are alone in their class from the active list.  */
+  void split (int pos)
+  {
+    _pairs.clear (_nactive);
+    for (uint32_t a = 0; a < _nactive; a++)
+      {
+        uint32_t i = _active[a];
+        bool added;
+        uint32_t id = _pairs.insert (pair (i, pos), &added);
+        if (added)
+          {
+            _class_size[id] = 0;
+            _class_id[id] = UINT32_MAX;
+          }
+        _class_size[id]++;
+        _cls[i] = id;
+      }
+    uint32_t kept = 0;
+    _nclasses = 0;
+    for (uint32_t a = 0; a < _nactive; a++)
+      {
+        uint32_t i = _active[a];
+        uint32_t id = _cls[i];
+        if (_class_size[id] > 1)
+          {
+            if (_class_id[id] == UINT32_MAX)
+              _class_id[id] = _nclasses++;
+            _cls[i] = _class_id[id];
+            _active[kept++] = i;
+          }
+      }
+    _nactive = kept;
+  }
+  /* A pseudo position, for splitting by the current classes only.  */
+  enum { NO_POS = INT_MIN };
+private:
+  /* The byte of keyword I at POS: 0..255, or 256 if the keyword is too
+     short.  */
+  unsigned int byte (uint32_t i, int pos) const
+  {
+    if (pos == Positions::LASTCHAR)
+      return (unsigned char) _keys[i][_keylens[i] - 1];
+    else if ((uint32_t) pos < _keylens[i])
+      return (unsigned char) _keys[i][pos];
+    else
+      return 256;
+  }
+  /* The class of keyword I, combined with its byte at POS.  */
+  uint64_t pair (uint32_t i, int pos) const
+  {
+    if (pos == NO_POS)
+      return _cls[i];
+    return ((uint64_t) _cls[i] << 9) | byte (i, pos);
+  }
+  /* The size of the bitmap, in bits.  */
+  enum { BITMAP_BITS = 1 << 24 };
+  /* The number of keywords for estimating unseparated().  */
+  enum { SAMPLE = 32768 };
+  const char * const *_keys;
+  const uint32_t *_keylens;
+  /* The class of each active keyword.  */
+  uint32_t *_cls;
+  /* The size and the number of each class that split() creates.  */
+  uint32_t *_class_size;
+  uint32_t *_class_id;
+  /* The keywords in classes with more than one member.  */
+  uint32_t *_active;
+  uint32_t _nactive;
+  uint32_t _nclasses;
+  Pair_Set _pairs;
+  uint64_t *_bitmap;
+};
+
+/* Finds a small set of byte positions, such that the keywords differ in
+   their length or in their bytes at these positions.  Then the MPH hash
+   functions need to read only these bytes, like the hash function of the
+   default algorithm.  If the user gave key positions, we start with them.
+   Then we greedily add the position that separates the most keywords,
+   until all keywords are separated.  If no set of positions separates all
+   keywords, the hash functions read all bytes.  */
+void
+Search::find_mph_positions ()
+{
+  if (option[POSITIONS])
+    {
+      _key_positions = option.get_key_positions ();
+      if (_key_positions.is_useall ())
+        return;
+    }
+
+  int max_pos = _max_key_len < Positions::MAX_KEY_POS
+                ? _max_key_len : Positions::MAX_KEY_POS;
+  Mph_Classes classes (_keys, _keylens, _total_keys, _max_key_len);
+
+  for (unsigned int k = 0; k < _key_positions.get_size (); k++)
+    classes.split (_key_positions[k]);
+
+  while (classes.active () > 0)
+    {
+      uint32_t current = classes.unseparated (Mph_Classes::NO_POS);
+      uint32_t best = current;
+      int best_pos = 0;
+      for (int pos = Positions::LASTCHAR; pos < max_pos; pos++)
+        if (!_key_positions.contains (pos))
+          {
+            uint32_t count = classes.unseparated (pos);
+            if (count < best)
+              {
+                best = count;
+                best_pos = pos;
+              }
+          }
+      if (best == current)
+        break;
+      _key_positions.add (best_pos);
+      classes.split (best_pos);
+    }
+
+  if (classes.active () > 0)
+    _key_positions.set_useall (true);
+}
+
+/* A multiply-and-add hash function in uint32_t arithmetic, over the
+   length and the bytes at the key positions, or over all bytes.  The MPH
+   generators emit the same computation into the generated code, see
+   add_hash_mixing.  */
 uint32_t Search::compute_hash (char const* key, uint32_t len,
                                uint32_t mult, uint32_t seed) const
 {
   const unsigned char *c = (const unsigned char *) key;
-  const unsigned char *end = c + len;
   uint32_t hash = seed;
-  for (; c < end; c++)
-    hash = hash * mult + *c;
+  if (_key_positions.is_useall ())
+    {
+      const unsigned char *end = c + len;
+      for (; c < end; c++)
+        hash = hash * mult + *c;
+      return hash;
+    }
+  hash = hash * mult + len;
+  /* The positions in descending order, then the last byte.  The keywords
+     are not empty.  */
+  unsigned int npos = _key_positions.get_size ();
+  for (unsigned int k = 0; k < npos; k++)
+    {
+      int pos = _key_positions[k];
+      if (pos == Positions::LASTCHAR)
+        hash = hash * mult + c[len - 1];
+      else if ((uint32_t) pos < len)
+        hash = hash * mult + c[pos];
+    }
   return hash;
+}
+
+/* Emits the mixing of the byte str[INDEX] into the COUNT hashes.  */
+static void
+add_byte_mixing (Search *search, unsigned int count, const uint32_t *mult,
+                 const char *index, const char *indent)
+{
+  search->add_hash_body ("%sc = (unsigned char) str[%s];\n", indent, index);
+  for (unsigned int j = 0; j < count; j++)
+    search->add_hash_body ("%sh[%u] = h[%u] * %" PRIu32 " + c;\n",
+                           indent, j, j, mult[j]);
+}
+
+void
+Search::add_hash_mixing (unsigned int count, const uint32_t *mult,
+                         const uint32_t *seed)
+{
+  unsigned int j;
+
+  if (_key_positions.is_useall ())
+    {
+      add_hash_body ("  const unsigned char *k = (const unsigned char *) str;\n");
+      add_hash_body ("  const unsigned char *end = k + len;\n");
+      add_hash_body ("  uint32_t h[%u] = {", count);
+      for (j = 0; j < count; j++)
+        add_hash_body ("%sUINT32_C(0x%08" PRIx32 ")", j ? ", " : " ",
+                       seed[j]);
+      add_hash_body (" };\n\n");
+      add_hash_body ("  for (; k < end; k++)\n    {\n");
+      for (j = 0; j < count; j++)
+        add_hash_body ("      h[%u] = h[%u] * %" PRIu32 " + *k;\n",
+                       j, j, mult[j]);
+      add_hash_body ("    }\n");
+      return;
+    }
+
+  bool lastchar = _key_positions.contains (Positions::LASTCHAR);
+  unsigned int npos = _key_positions.get_size () - (lastchar ? 1 : 0);
+
+  add_hash_body ("  uint32_t h[%u];\n", count);
+  if (npos > 0 || lastchar)
+    add_hash_body ("  unsigned int c;\n");
+  add_hash_body ("\n");
+  /* The length is mixed in first: seed * mult + len.  */
+  for (j = 0; j < count; j++)
+    add_hash_body ("  h[%u] = UINT32_C(0x%08" PRIx32 ") + (uint32_t) len;\n",
+                   j, (uint32_t) (seed[j] * mult[j]));
+  add_hash_body ("\n");
+  if (npos == 0)
+    {
+      if (lastchar)
+        {
+          add_hash_body ("  if (len > 0)\n    {\n");
+          add_byte_mixing (this, count, mult, "len - 1", "      ");
+          add_hash_body ("    }\n");
+        }
+      return;
+    }
+
+  /* Like the hash function of the default algorithm: a switch on the
+     length, falling through from the highest position to the lowest.
+     The case labels cover all lengths up to the highest position, so that
+     'default' handles only the lengths where all positions exist.  */
+  char index[16];
+  add_hash_body ("  switch (len)\n    {\n      default:\n");
+  for (unsigned int k = 0; k < npos; k++)
+    {
+      int pos = _key_positions[k];
+      if (k > 0)
+        for (int l = _key_positions[k - 1]; l > pos; l--)
+          add_hash_body ("      case %d:\n", l);
+      snprintf (index, sizeof (index), "%d", pos);
+      add_byte_mixing (this, count, mult, index, "        ");
+      if (k + 1 < npos || pos >= (lastchar ? 1 : 0))
+        add_hash_body ("      /*FALLTHROUGH*/\n");
+    }
+  for (int l = _key_positions[npos - 1]; l >= (lastchar ? 1 : 0); l--)
+    add_hash_body ("      case %d:\n", l);
+  if (lastchar)
+    add_byte_mixing (this, count, mult, "len - 1", "        ");
+  add_hash_body ("        break;\n");
+  if (lastchar)
+    add_hash_body ("      case 0:\n        break;\n");
+  add_hash_body ("    }\n");
 }
 
 /* Finds good _asso_values[].  */
@@ -1966,6 +2332,7 @@ Search::optimize ()
           _keylens[k] = keyword->_allchars_length;
         }
       _total_duplicates = 0;
+      find_mph_positions ();
 
       for (;;) {
         int rv;
